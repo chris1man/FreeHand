@@ -165,8 +165,51 @@ async function pickFolder() {
   return picked.filePaths[0];
 }
 
+async function openFolderFromMenu() {
+  const folder = await pickFolder();
+  if (folder) tell("folder", folder);
+}
+
+// Without a native bar the accelerators live on the window. Custom shortcuts are read from the same state
+// the menu used, so changing one in Settings still takes effect. The page must not see these keystrokes twice.
+let windowKeys = new Map();
+function windowAccelerators() {
+  const shortcuts = readState().shortcuts || {};
+  const combo = (name, fallback) => (shortcuts[name] || fallback).replace("CmdOrCtrl", "Mod").toLowerCase();
+  return new Map([
+    [combo("new", "Mod+N"), () => tell("new")],
+    [combo("switcher", "Mod+K"), () => tell("find")],
+    [combo("settings", "Mod+,"), () => tell("settings")],
+    [combo("sidebar", "Mod+B"), () => tell("sidebar")],
+    ...[["files", "Alt+1"], ["git", "Alt+2"], ["terminal", "Alt+3"], ["tasks", "Alt+4"],
+      ["health", "Alt+5"]].map(([name, fallback]) => [combo(name, fallback), () => tell("workbench", name)]),
+    ["mod+o", () => void openFolderFromMenu()],
+    ["mod+shift+i", () => { if (win) win.toggleDevTools(); }],
+  ]);
+}
+
+function onWindowInput(event, input) {
+  if (event.defaultPrevented || input.isComposing || (!input.control && !input.meta && !input.alt)) return;
+  const key = String(input.key || "").toLowerCase();
+  if (!key || ["control", "meta", "alt", "shift"].includes(key)) return;
+  const pressed = [
+    ...(input.control || input.meta ? ["mod"] : []), ...(input.alt ? ["alt"] : []),
+    ...(input.shift ? ["shift"] : []), key,
+  ].join("+");
+  const action = windowKeys.get(pressed);
+  if (!action) return;
+  event.preventDefault();
+  action();
+}
+
 function buildMenu() {
   const mac = process.platform === "darwin";
+  if (!mac) {
+    // Windows draws the native bar in its own chrome; the page's header carries the same commands instead.
+    Menu.setApplicationMenu(null);
+    windowKeys = windowAccelerators();
+    return;
+  }
   const shortcuts = readState().shortcuts || {};
   const accelerator = (name, fallback) => (shortcuts[name] || fallback).replace("Mod", "CmdOrCtrl");
   const settings = { label: "Settings…", accelerator: accelerator("settings", "Mod+,"), click: () => tell("settings") };
@@ -272,6 +315,7 @@ function createWindow(url) {
       if (/^https?:\/\//.test(target)) shell.openExternal(target);
     }
   });
+  if (process.platform !== "darwin") win.webContents.on("before-input-event", onWindowInput);
   if (SMOKE) {
     win.webContents.once("did-finish-load", async () => {
       let passed = false;
@@ -283,13 +327,22 @@ function createWindow(url) {
           "({title: document.title, page: Boolean(document.getElementById('app')), " +
           "bridge: typeof window.freehandDesktop?.pickFolder, about: document.getElementById('about')?.textContent, " +
           "headerButtons: document.querySelectorAll('.head-tools > button').length, " +
+          "appMenu: Boolean(document.getElementById('app-menu')), " +
           "workspaceOverview: Boolean(document.querySelector('.workspace-menu.icon')), " +
           "ready: typeof view !== 'undefined' && Boolean(view.overview), " +
           "signedIn: !location.search.includes('token=')})");
+        if (process.platform !== "darwin") {
+          await win.webContents.sendInputEvent({ type: "keyDown", keyCode: "k", modifiers: ["control"] });
+          await win.webContents.sendInputEvent({ type: "keyUp", keyCode: "k", modifiers: ["control"] });
+          report.accelerator = await win.webContents.executeJavaScript(
+            "new Promise(resolve => setTimeout(() => " +
+            "resolve(Boolean(document.querySelector('dialog.palette[open]'))), 400))");
+        }
         const frame = await smokeFrame(win.webContents);
         if (process.env.FREEHAND_DESKTOP_SHOT) fs.writeFileSync(process.env.FREEHAND_DESKTOP_SHOT, frame.toPNG());
         console.log(JSON.stringify(report));
-        passed = report.page && report.ready && report.bridge === "function";
+        passed = report.page && report.ready && report.bridge === "function" && report.appMenu
+          && (process.platform === "darwin" || report.accelerator);
       } catch (error) {
         console.error("The desktop smoke check could not capture a rendered page.");
         if (error.message === "Still waiting for service icons") console.error("Service icons still show initials.");
@@ -328,6 +381,13 @@ function createWindow(url) {
 
 ipcMain.handle("pick-folder", (event) => { assertTrusted(event); return pickFolder(); });
 ipcMain.handle("last-folder", (event) => { assertTrusted(event); return selectedFolder(); });
+ipcMain.handle("get-shortcuts", (event) => { assertTrusted(event); return readState().shortcuts || {}; });
+ipcMain.on("app-command", (event, name) => {
+  if (!trusted(event) || !win) return;
+  if (name === "quit") app.quit();
+  else if (name === "reload") win.reload();
+  else if (name === "devtools") win.toggleDevTools();
+});
 ipcMain.on("folder", (event, folder) => { if (trusted(event)) rememberFolder(folder); });
 ipcMain.on("focus", (event) => {                     // a notification of the page was clicked
   if (!trusted(event) || !win) return;

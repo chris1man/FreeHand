@@ -54,3 +54,15 @@ def test_the_window_appears_with_its_first_frame_not_as_an_empty_window_before_i
     assert "show: false" in main and 'win.once("ready-to-show", reveal)' in main
     assert 'once("did-fail-load", reveal)' in main               # a page that failed still gets its window
     assert "nativeTheme?.shouldUseDarkColors" in main            # and its colour until then is the system's
+
+
+def test_windows_moves_its_menu_into_the_page_instead_of_the_native_chrome():
+    main = (ROOT / "desktop/main.js").read_text(encoding="utf-8")
+    page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    preload = (ROOT / "desktop/preload.js").read_text(encoding="utf-8")
+    assert 'Menu.setApplicationMenu(null)' in main
+    assert 'process.platform !== "darwin") win.webContents.on("before-input-event"' in main
+    assert 'ipcMain.on("app-command"' in main and 'ipcMain.handle("get-shortcuts"' in main
+    assert 'appCommand: (name)' in preload and 'shortcuts: ()' in preload
+    assert 'desktop.platform !== "darwin"' in page and 'id = "app-menu"' in page
+    assert 'popMenu(appMenu' in page and 'desktop.appCommand("quit")' in page

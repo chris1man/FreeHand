@@ -6353,6 +6353,54 @@ const NEW_KEY = desktop ? `${MOD}N` : `⇧${MOD}O`;
 $("new").querySelector("kbd").textContent = NEW_KEY;
 if (desktop) document.documentElement.classList.add("desktop", desktop.platform === "darwin" ? "mac" : "other");
 
+// Windows and Linux have no native application menu: the same commands live in the page's own header, drawn with
+// the page's own menu component instead of the operating system's chrome. macOS keeps its conventional menu bar.
+if (desktop && desktop.platform !== "darwin") {
+  const mod = desktop.platform === "darwin" ? "⌘" : "Ctrl";
+  let shortcutHints = {};
+  if (desktop.shortcuts) {
+    void desktop.shortcuts().then((keys) => { shortcutHints = keys || {}; }).catch(() => {});
+  }
+  const hint = (name, fallback) => (shortcutHints[name] || fallback).replace("CmdOrCtrl", mod).replace("Mod", mod);
+  const appMenu = el("button", "icon");
+  appMenu.type = "button";
+  appMenu.id = "app-menu";
+  appMenu.title = "Freehand menu";
+  appMenu.setAttribute("aria-label", "Freehand menu");
+  appMenu.setAttribute("aria-haspopup", "menu");
+  appMenu.dataset.menu = "app";
+  appMenu.append(icon("menu"));
+  document.querySelector(".head-tools").prepend(appMenu);
+  appMenu.addEventListener("click", () => popMenu(appMenu, [
+    "Session",
+    ["New conversation", () => clearSession(), "", hint("new", "Mod+N")],
+    ["Open folder…", () => void addProject(), "", "Ctrl+O"],
+    ["Go anywhere…", () => commandPalette(), "", hint("switcher", "Mod+K")],
+    "-",
+    "Find",
+    ["Find in conversation", () => openFind(), "", "Ctrl+F"],
+    ["Find next", () => { if ($("findbar").hidden) openFind(); else stepMatch(1); }, "", "Ctrl+G"],
+    ["Find previous", () => { if ($("findbar").hidden) openFind(); else stepMatch(-1); }, "",
+      "Ctrl+Shift+G"],
+    "-",
+    "Panels",
+    ...[["files", "Files", "Alt+1"], ["git", "Git", "Alt+2"], ["terminal", "Terminal", "Alt+3"],
+      ["tasks", "Inbox", "Alt+4"], ["health", "Service health", "Alt+5"]].map(([key, label, fallback]) =>
+      [label, () => window.freehandWorkbench?.open(key), "", hint(key, fallback)]),
+    ["Toggle sidebar", () => toggleSide(), "", hint("sidebar", "Mod+B")],
+    "-",
+    ["Settings…", () => openSettings(), "", hint("settings", "Mod+,")],
+    ["Check for updates…", () => void desktop.checkUpdates()
+      .then((result) => { if (result?.message) notice(result.message); })
+      .catch(() => notice("Could not check for updates."))],
+    "-",
+    ["Reload window", () => desktop.appCommand("reload"), "", "Ctrl+R"],
+    ["Developer tools", () => desktop.appCommand("devtools"), "", "Ctrl+Shift+I"],
+    "-",
+    ["Quit Freehand", () => desktop.appCommand("quit")],
+  ], "app-menu"));
+}
+
 // Safari/WebKit can emit keyCode 229 with isComposing === false when confirming an IME candidate.
 const composing = (event) => Boolean(event.isComposing || event.keyCode === 229);
 
