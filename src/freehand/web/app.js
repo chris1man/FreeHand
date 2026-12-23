@@ -427,6 +427,13 @@ function fitEffort(effort, offered) {
     && LEVELS.indexOf(e) > LEVELS.indexOf(best)) ? e : best));
 }
 
+// a palette recolours the page only; its light or dark half is the theme, so both stay one choice
+function applyPalette(palette = "default") {
+  if (["claude", "graphite", "sage", "dusk", "sand"].includes(palette)) {
+    document.documentElement.dataset.palette = palette;
+  } else delete document.documentElement.dataset.palette;
+}
+
 function applyTheme(theme = "dark") {
   if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
@@ -3027,6 +3034,7 @@ async function loadOverview(cwd, current = () => true, refreshSidebar = true) {
   if (!view.models) prefetchModels();               // so the model picker opens with its list
   try { localStorage.setItem("freehand.cwd", data.cwd); } catch { /* not kept */ }
   applyTheme(data.theme);
+  applyPalette(data.palette);
   if (!view.state || pickerName() !== previousName) drawModel();
   $("about").textContent = "";                        // the version is in Settings, About
   drawSessions();

@@ -75,6 +75,7 @@ PICTURE = re.compile(r"\d{4}\.(png|jpg|gif|webp)")    # an image kept with a ses
 PAGE_COMMANDS = ("new", "model", "effort", "diff", "undo", "rewind", "context", "rename", "export", "copy", "mcp",
                  "skills", "login", "settings", "help", "pin", "archive")
 SETTINGS = {"show_thinking": (None, "titles", "full", "off"), "web_theme": (None, "system", "light", "dark"),
+            "web_palette": (None, "default", "claude", "graphite", "sage", "dusk", "sand"),
             "notify": (None, "bell", "system", "off"), "progress_updates": (None, False, True),
             "next_question": (None, False, True)}
 KEYS = {name: (f"{spec['label']} API key", spec["provider"], spec["api_key_env"])
@@ -498,6 +499,7 @@ class Hub:
                 "trust": session.trust(cwd) if cwd else None, "project": session.project_key(cwd) if cwd else None,
                 "efforts": session.model_efforts(fresh), "default_efforts": list(ui.EFFORTS),
                 "theme": settings.get("web_theme") or "dark",
+                "palette": settings.get("web_palette") or "default",
                 # not set, the page shows thoughts as text (the terminal, short of room, shows their titles); the
                 # work of a turn is folded into one line either way
                 "show_thinking": settings.get("show_thinking") or "full",

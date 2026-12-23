@@ -2590,6 +2590,7 @@
       const font = select([["system", tr("System", "系统")], ["serif", tr("Serif", "衬线")],
         ["mono", tr("Monospace", "等宽")]], prefs.font, (v) => change("font", v));
       // a size to pick from a list, as in the system's own settings, not a number to type and check
+      const palette = document.documentElement.dataset.palette || "default";
       const px = Math.min(22, Math.max(12, Number(prefs.size) || 14));
       const sizes = [...new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, px])].sort((a, b) => a - b);
       const fontSize = select(sizes.map((n) => [String(n), `${n} px`]), String(px), (v) => change("size", Number(v)));
@@ -2606,6 +2607,15 @@
           catch (err) { toast(err.message); }
           if (active(body)) open("appearance");
         })),
+        card(tr("Palette", "配色"), tr("A calm colour scheme for the page", "页面的柔和配色"),
+          select([["default", tr("Default", "默认")], ["claude", "Claude"], ["graphite", "Graphite"],
+            ["sage", "Sage"], ["dusk", "Dusk"], ["sand", "Sand"]], palette, async (choice) => {
+            // at once, before the server has it
+            if (choice === "default") delete document.documentElement.dataset.palette;
+            else document.documentElement.dataset.palette = choice;
+            try { await api("/api/settings", { key: "web_palette", value: choice, ...locationBody() }); }
+            catch (err) { toast(err.message); }
+          })),
         card(tr("Density", "密度"), tr("Room between lines of lists and messages", "列表与消息的间距"),
           seg([["comfortable", tr("Comfortable", "舒适")], ["compact", tr("Compact", "紧凑")]], prefs.density,
             (v) => { change("density", v); open("appearance"); })),

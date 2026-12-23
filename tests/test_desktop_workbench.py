@@ -131,3 +131,21 @@ def test_settings_lists_and_controls_follow_the_theme_and_line_up():
     # the project's colour dot keeps its size: only the name beside it takes the free space
     assert ".project-switch > span:not(.proj-dot)" in css
     assert ".project-switch > span {" not in css
+
+
+def test_palettes_are_a_setting_the_page_applies_with_a_light_and_a_dark_form():
+    server = (ROOT / "src/freehand/server.py").read_text(encoding="utf-8")
+    app = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    workbench = (ROOT / "src/freehand/web/workbench.js").read_text(encoding="utf-8")
+    css = (ROOT / "src/freehand/web/app.css").read_text(encoding="utf-8")
+    # the server accepts only the named palettes and says which one is in use
+    assert '"web_palette": (None, "default", "claude", "graphite", "sage", "dusk", "sand")' in server
+    assert '"palette": settings.get("web_palette") or "default"' in server
+    # the page applies the one it was given, at load and when chosen
+    assert "applyPalette(data.palette)" in app
+    assert 'dataset.palette = palette' in app
+    assert 'key: "web_palette"' in workbench and '"Claude"' in workbench
+    # Claude has its own light and dark forms, and the dark one follows the theme
+    assert ':root[data-palette="claude"] {' in css
+    assert 'data-palette="claude"][data-theme="dark"]' in css
+    assert "--accent: #c96442;" in css and "--accent: #d9825f;" in css
