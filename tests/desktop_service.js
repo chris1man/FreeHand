@@ -35,6 +35,7 @@ function harness(first) {
       this.webContents = new EventEmitter();
       this.webContents.setWindowOpenHandler = () => {};
       this.webContents.getURL = () => this.url;
+      this.webContents.send = () => {};
       this.webContents.executeJavaScript = async (script) => vm.runInContext(script, renderer);
     }
     async loadURL(url) {
@@ -47,6 +48,7 @@ function harness(first) {
     }
     show() {}
     isDestroyed() { return false; }
+    isMaximized() { return false; }
   }
   const context = vm.createContext({
     __dirname: root, URL, AbortSignal, process: { env: { FREEHAND_BIN: "/fake/freehand" }, platform: "darwin" },

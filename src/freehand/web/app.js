@@ -46,6 +46,7 @@ const ICONS = {
   inbox: "M4 13h4.5l1.5 2.5h4l1.5-2.5H20M4 13l2.5-8h11L20 13v6H4z",
   activity: "M3 12h4l3-7 4 14 3-7h4",
   prompt: "M5 7.5l4.5 4.5L5 16.5M12 17h7", columns: "M4 5h16v14H4zM12 5v14",
+  winMin: "M5 12h14", winMax: "M5.5 5.5h13v13h-13z", winRestore: "M8 8h11v11H8zM5 16V5h11",
   wrap: "M4 6h16M4 12h12.5a3 3 0 0 1 0 6H13M15 16l-2 2 2 2M4 18h5",
   checkCircle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.5l2.5 2.5 4.5-5",
 };
@@ -6399,6 +6400,47 @@ if (desktop && desktop.platform !== "darwin") {
     "-",
     ["Quit Freehand", () => desktop.appCommand("quit")],
   ], "app-menu"));
+
+  // The page is also the window's chrome: its own controls, drag area and a small system menu.
+  const controls = el("div", "window-controls");
+  const control = (id, glyph, label, action) => {
+    const button = el("button", "icon");
+    button.id = id;
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.append(icon(glyph));
+    button.addEventListener("click", () => desktop.windowAction(action));
+    controls.append(button);
+    return button;
+  };
+  control("win-min", "winMin", "Minimize", "minimize");
+  const maximize = control("win-max", "winMax", "Maximize", "maximize");
+  const close = control("win-close", "close", "Close", "close");
+  close.classList.add("danger");
+  document.querySelector(".head-tools").append(controls);
+  let maximized = false;
+  if (desktop.onMaximized) desktop.onMaximized((value) => {
+    maximized = value;
+    const label = value ? "Restore" : "Maximize";
+    maximize.title = label;
+    maximize.setAttribute("aria-label", label);
+    maximize.replaceChildren(icon(value ? "winRestore" : "winMax"));
+  });
+
+  const chrome = (event) => Boolean(event.target.closest?.("#head, .brand, #drawer > header, .drag"))
+    && !event.target.closest("button, input, h1, a, textarea, select, .pop, dialog");
+  document.addEventListener("dblclick", (event) => { if (chrome(event)) desktop.windowAction("maximize"); });
+  document.addEventListener("contextmenu", (event) => {
+    if (!chrome(event)) return;
+    event.preventDefault();
+    popMenu(document.getElementById("app-menu"), [
+      ...(maximized ? [["Restore", () => desktop.windowAction("maximize")]] : []),
+      ["Minimize", () => desktop.windowAction("minimize")],
+      ...(maximized ? [] : [["Maximize", () => desktop.windowAction("maximize")]]),
+      "-", ["Close", () => desktop.windowAction("close")],
+    ], "window-menu", event);
+  });
 }
 
 // Safari/WebKit can emit keyCode 229 with isComposing === false when confirming an IME candidate.

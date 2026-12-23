@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("freehandDesktop", {
   platform: process.platform,
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   shortcuts: () => ipcRenderer.invoke("get-shortcuts"),
+  windowAction: (name) => ipcRenderer.send("window-control", String(name)),
+  onMaximized: (listener) => ipcRenderer.on("window-maximized", (_event, value) => listener(Boolean(value))),
   appCommand: (name) => ipcRenderer.send("app-command", String(name)),
   setShortcuts: (keys) => ipcRenderer.invoke("set-shortcuts", keys),
   saveAs: (name) => ipcRenderer.invoke("save-as", String(name)),

@@ -286,8 +286,8 @@ function createWindow(url) {
     // resized, the window is the colour of the system's appearance
     minHeight: 480, show: false, title: "Freehand", icon: ICON,
     backgroundColor: nativeTheme?.shouldUseDarkColors ? "#0f0f11" : "#ffffff",
-    // on macOS the page draws its own top edge and the window's buttons sit in the sidebar
-    ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" } : {}),
+    // on macOS the native buttons sit in the sidebar; on Windows and Linux the page draws the whole top edge
+    ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" } : { frame: false }),
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false,
                       sandbox: true, backgroundThrottling: !SMOKE },
   });
@@ -296,6 +296,12 @@ function createWindow(url) {
       path.join(__dirname, "..", "src", "freehand", "web"), () => allowedOrigin);
   }
   win.on("close", () => { if (!SMOKE && !win.isFullScreen()) remember({ bounds: win.getNormalBounds() }); });
+  const reportMaximized = () => {
+    if (win && !win.isDestroyed()) win.webContents.send("window-maximized", win.isMaximized());
+  };
+  win.on("maximize", reportMaximized);
+  win.on("unmaximize", reportMaximized);
+  win.webContents.once("did-finish-load", reportMaximized);
   win.on("focus", () => {
     notices.clear();
     unseenTurns = 0;
@@ -381,6 +387,12 @@ function createWindow(url) {
 
 ipcMain.handle("pick-folder", (event) => { assertTrusted(event); return pickFolder(); });
 ipcMain.handle("last-folder", (event) => { assertTrusted(event); return selectedFolder(); });
+ipcMain.on("window-control", (event, action) => {
+  if (!trusted(event) || !win) return;
+  if (action === "minimize") win.minimize();
+  else if (action === "maximize") { if (win.isMaximized()) win.restore(); else win.maximize(); }
+  else if (action === "close") win.close();
+});
 ipcMain.handle("get-shortcuts", (event) => { assertTrusted(event); return readState().shortcuts || {}; });
 ipcMain.on("app-command", (event, name) => {
   if (!trusted(event) || !win) return;

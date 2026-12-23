@@ -66,3 +66,17 @@ def test_windows_moves_its_menu_into_the_page_instead_of_the_native_chrome():
     assert 'appCommand: (name)' in preload and 'shortcuts: ()' in preload
     assert 'desktop.platform !== "darwin"' in page and 'id = "app-menu"' in page
     assert 'popMenu(appMenu' in page and 'desktop.appCommand("quit")' in page
+
+
+def test_windows_draws_its_own_title_bar_inside_the_page():
+    main = (ROOT / "desktop/main.js").read_text(encoding="utf-8")
+    page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    preload = (ROOT / "desktop/preload.js").read_text(encoding="utf-8")
+    css = (ROOT / "src/freehand/web/app.css").read_text(encoding="utf-8")
+    assert 'frame: false' in main and 'ipcMain.on("window-control"' in main
+    assert 'window-maximized' in main
+    assert 'windowAction: (name)' in preload and 'onMaximized: (listener)' in preload
+    assert 'control("win-min", "winMin"' in page and 'control("win-max", "winMax"' in page
+    assert 'control("win-close", "close"' in page
+    assert 'desktop.windowAction("maximize")' in page
+    assert 'desktop.other :is(.brand, #head, #drawer > header) { -webkit-app-region: drag; }' in css
