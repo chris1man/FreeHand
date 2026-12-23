@@ -178,7 +178,7 @@
    the filter/add/tools row lines up on the right */
 dialog.settings .card.conn-sub.model-list-card { flex-wrap: wrap; }
 dialog.settings .card.conn-sub .model-list-tools { display: flex; flex-wrap: wrap; gap: 8px;
-  justify-content: flex-end; }
+  align-items: center; justify-content: flex-end; }
 dialog.settings .card.conn-sub .model-checklist { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px;
   max-height: 260px; overflow-y: auto; }
 dialog.settings .card.conn-sub .model-checklist-row { display: flex; align-items: center; gap: 8px;

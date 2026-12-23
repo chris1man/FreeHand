@@ -116,3 +116,18 @@ def test_projects_have_a_panel_and_a_colour_dot():
     assert "projectDot" in app and "project-switch" in app
     assert "Project details" in app and "openProject" in app
     assert 'action == "project"' in server and "async project(body)" in workbench
+
+
+def test_settings_lists_and_controls_follow_the_theme_and_line_up():
+    css = (ROOT / "src/freehand/web/app.css").read_text(encoding="utf-8")
+    workbench_css = (ROOT / "src/freehand/web/workbench.css").read_text(encoding="utf-8")
+    # the native option list inherits light text, so its surface must be dark in the dark theme too
+    assert "select option, select optgroup { background-color: var(--raised); color: var(--ink); }" in css
+    # the model filter is a search field like the add box beside it: same height, surface and no top margin
+    assert ('dialog.settings :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"],\n'
+            '  input[type="search"]) {\n'
+            '  width: 280px; max-width: 100%; height: var(--set-h); margin: 0; padding: 0 12px; flex: none;') in css
+    assert "align-items: center; justify-content: flex-end;" in workbench_css
+    # the project's colour dot keeps its size: only the name beside it takes the free space
+    assert ".project-switch > span:not(.proj-dot)" in css
+    assert ".project-switch > span {" not in css
