@@ -373,7 +373,7 @@ def test_the_web_command_prints_its_address_as_json_and_stops_on_an_interrupt(tm
         with opener.open(started["url"], timeout=20) as page:
             html = page.read().decode()
         assert "<title>Freehand</title>" in html
-        for name in ("app.js", "app.css", "favicon.svg", "logo-on-light.svg", "logo-on-dark.svg"):
+        for name in ("app.js", "app.css", "favicon.svg"):
             assert name in html
             with opener.open(started["url"].split("/?")[0] + "/" + name, timeout=20) as asset:   # each one is served
                 assert asset.status == 200 and asset.read()
@@ -662,15 +662,17 @@ def test_the_page_comes_in_the_chosen_theme_before_any_script_runs(client):
 
 def test_every_file_of_the_page_is_served_and_the_page_names_them(client):
     page = client.raw("/")[1].decode()
-    for name in ("app.css", "app.js", "md.js", "timeline.js", "favicon.svg", "logo-on-light.svg", "logo-on-dark.svg"):
+    for name in ("app.css", "app.js", "md.js", "timeline.js", "favicon.svg"):
         assert name in page
     for name, kind in (("md.js", "text/javascript; charset=utf-8"), ("timeline.js", "text/javascript; charset=utf-8"),
-                       ("app.css", "text/css; charset=utf-8"),
-                       ("logo-on-dark.svg", "image/svg+xml")):
+                       ("app.css", "text/css; charset=utf-8"), ("fonts.css", "text/css; charset=utf-8"),
+                       ("fonts/inter-latin.woff2", "font/woff2")):
         headers, body = client.raw("/" + name)
         assert headers["Content-Type"] == kind and len(body) > 1000
-    # Styles may use embedded images or same-document SVG gradients, never external resources.
-    assert re.findall(r"url\((?!\"data:|#)", client.raw("/app.css")[1].decode()) == []
+    # Styles may use embedded images, same-document SVG gradients or the bundled local fonts,
+    # never resources off this computer.
+    css = client.raw("/app.css")[1].decode().replace('@import url("/fonts.css");', "")
+    assert re.findall(r"url\((?!\"data:|#|/fonts/)", css) == []
     with pytest.raises(urllib.error.HTTPError) as missing:
         client.raw("/server.py")
     assert missing.value.code == 404
