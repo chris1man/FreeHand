@@ -57,6 +57,20 @@ def test_a_menu_grows_from_its_control_and_a_dialog_comes_forward(page, tmp_path
     page.wait_for("document.querySelector('.toast') === null", timeout=5)
 
 
+def test_the_sidebar_ring_runs_while_content_moves_and_rests_with_reduced_motion(page):
+    page.call("Emulation.setEmulatedMedia", MOTION)
+    canvas = "document.querySelector('#side .side-field canvas')"
+    page.wait_for(f"!{canvas}.hidden", timeout=5)
+    assert page.eval(f"{canvas}.width > 0 && {canvas}.height > 0")
+    page.eval(f"window.__sideRing = {canvas}.toDataURL()")
+    page.wait_for(f"{canvas}.toDataURL() !== window.__sideRing", timeout=3)
+    page.call("Emulation.setEmulatedMedia", STILL)
+    page.eval("new Promise((done) => setTimeout(done, 120))")
+    page.eval(f"window.__sideRing = {canvas}.toDataURL()")
+    page.eval("new Promise((done) => setTimeout(done, 150))")
+    assert page.eval(f"{canvas}.toDataURL() === window.__sideRing")
+
+
 def test_reduced_motion_leaves_everything_still(page, tmp_path):
     page.call("Emulation.setEmulatedMedia", STILL)
     session(page, tmp_path)

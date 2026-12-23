@@ -3001,6 +3001,260 @@ function hint() {
   $("hint").replaceChildren(el("span", "", left));
 }
 
+// The sidebar's quiet ring: two slowly warped glows behind the list, drawn by one full-panel WebGL shader. The CSS
+// wash in app.css shows while it warms up and whenever WebGL cannot run.
+const SIDE_RING_VERTEX = `
+attribute vec2 a_position;
+void main() {
+  gl_Position = vec4(a_position, 0.0, 1.0);
+}
+`;
+const SIDE_RING_FRAGMENT = `
+precision highp float;
+
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform vec2 u_mouse;
+uniform vec3 u_colorCore;
+uniform vec3 u_colorFringe;
+uniform float u_isLightMode;
+uniform vec2 u_anchor;
+uniform float u_zoom;
+
+vec2 hash(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+float noise(vec2 p) {
+  const float K1 = 0.366025404;
+  const float K2 = 0.211324865;
+  vec2 i = floor(p + (p.x + p.y) * K1);
+  vec2 a = p - i + (i.x + i.y) * K2;
+  vec2 o = (a.x > a.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec2 b = a - o + K2;
+  vec2 c = a - 1.0 + 2.0 * K2;
+  vec3 h = max(0.5 - vec3(dot(a, a), dot(b, b), dot(c, c)), 0.0);
+  vec3 n = h * h * h * h * vec3(dot(a, hash(i + 0.0)), dot(b, hash(i + o)), dot(c, hash(i + 1.0)));
+  return dot(n, vec3(70.0));
+}
+float ring(vec2 p, float radius, float width, float warp) {
+  p.y += sin(p.x * 2.0 + u_time * 0.3) * warp;
+  p.x += noise(p * 1.5 + u_time * 0.1) * (warp * 0.8);
+  return abs(length(p) - radius) - width;
+}
+void main() {
+  float span = min(u_resolution.x, u_resolution.y);
+  vec2 st = (gl_FragCoord.xy - u_anchor * u_resolution.xy) / span * u_zoom;
+  st += (u_mouse - 0.5) * 0.12;
+
+  float d1 = ring(st, 0.60, 0.02, 0.15);
+  float d2 = ring(st, 0.65, 0.06, 0.20);
+  float coreGlow = exp(-d1 * 30.0);
+  float fringeGlow = exp(-d2 * 10.0);
+  float wash = (1.0 - smoothstep(-0.5, 1.5, length(st))) * 0.15;
+
+  vec3 finalColor = u_colorCore * coreGlow;
+  finalColor += u_colorFringe * fringeGlow;
+  finalColor += u_colorFringe * wash * (sin(u_time * 0.5) * 0.2 + 0.8);
+
+  float alpha = clamp(coreGlow + fringeGlow + wash, 0.0, 1.0);
+  finalColor = vec3(1.0) - exp(-finalColor * 1.5);
+  if (u_isLightMode > 0.5) {
+    alpha = clamp(coreGlow * 1.2 + fringeGlow + wash * 0.4, 0.0, 0.4);
+  }
+  gl_FragColor = vec4(finalColor, alpha * 0.6);
+}
+`;
+
+function compileShader(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function linkShaderProgram(gl, vertexSource, fragmentSource) {
+  const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
+  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
+  if (!vertex || !fragment) return null;
+  const program = gl.createProgram();
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  return program;
+}
+
+function cssColor(value, fallback) {
+  const text = String(value || "").trim();
+  const hex = /^#([0-9a-f]{6})$/i.exec(text);
+  if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16) / 255);
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(text);
+  if (rgb) {
+    const parts = rgb[1].split(/[,\s]+/).filter(Boolean).slice(0, 3).map(Number);
+    if (parts.length === 3 && parts.every(Number.isFinite)) return parts.map((v) => v / 255);
+  }
+  return fallback;
+}
+
+function pageIsDark() {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === "light") return false;
+  if (theme === "dark") return true;
+  return matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function initSideRing() {
+  const host = document.querySelector("#side .side-field");
+  const canvas = host?.querySelector("canvas");
+  if (!host || !canvas) return;
+  const gl = canvas.getContext("webgl", {
+    alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false,
+    depth: false, stencil: false, powerPreference: "low-power",
+  });
+  if (!gl) return;                                     // the CSS wash stays in place
+  const reduced = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  let program = null, buffer = null, uniforms = null, raf = 0, last = null;
+  let time = 0, targetX = .5, targetY = .5, smoothX = .5, smoothY = .5;
+  let onScreen = true;
+
+  function stop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  }
+
+  function boot() {
+    stop();
+    last = null;
+    program = linkShaderProgram(gl, SIDE_RING_VERTEX, SIDE_RING_FRAGMENT);
+    if (!program) return false;
+    buffer = gl.createBuffer();
+    if (!buffer) { gl.deleteProgram(program); program = null; return false; }
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, "a_position");
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    const at = (name) => gl.getUniformLocation(program, "u_" + name);
+    uniforms = { resolution: at("resolution"), mouse: at("mouse"), time: at("time"),
+                 core: at("colorCore"), fringe: at("colorFringe"), light: at("isLightMode"),
+                 anchor: at("anchor"), zoom: at("zoom") };
+    return true;
+  }
+
+  function refreshColors() {
+    if (!uniforms) return;
+    const dark = pageIsDark();
+    const styles = getComputedStyle(document.documentElement);
+    const core = cssColor(styles.getPropertyValue("--ink"), dark ? [1, 1, 1] : [.01, .07, .21]);
+    const fringe = cssColor(styles.getPropertyValue("--accent"),
+                            dark ? [30 / 255, 58 / 255, 138 / 255] : [.18, .42, .94]);
+    gl.uniform3fv(uniforms.core, core);
+    gl.uniform3fv(uniforms.fringe, fringe);
+    gl.uniform1f(uniforms.light, dark ? 0 : 1);
+  }
+
+  function drawFrame(now) {
+    raf = 0;
+    if (!program || document.hidden || !onScreen) return;
+    if (!reduced.matches) raf = requestAnimationFrame(drawFrame);
+    if (last !== null && now - last < 1000 / 60 - 1) return;
+    const dt = last === null ? 0 : Math.min((now - last) / 1000, .05);
+    last = now;
+    time += dt;
+    const follow = 1 - Math.exp(-dt * 1.83);
+    smoothX += (targetX - smoothX) * follow;
+    smoothY += (targetY - smoothY) * follow;
+    gl.uniform2f(uniforms.mouse, smoothX, smoothY);
+    gl.uniform1f(uniforms.time, time);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (canvas.hidden) canvas.hidden = false;
+  }
+
+  function wake() {
+    if (!program || document.hidden || !onScreen) return;
+    refreshColors();
+    if (reduced.matches) {
+      stop();
+      drawFrame(performance.now());
+    } else if (!raf) raf = requestAnimationFrame(drawFrame);
+  }
+
+  function resize() {
+    stop();
+    last = null;
+    if (!program || document.hidden || !onScreen) return;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    const scale = Math.min(1, Math.sqrt(420000 / (w * h)));
+    const bw = Math.max(1, Math.round(w * scale)), bh = Math.max(1, Math.round(h * scale));
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
+    gl.viewport(0, 0, bw, bh);
+    gl.uniform2f(uniforms.resolution, bw, bh);
+    gl.uniform2f(uniforms.anchor, .5, .46);
+    gl.uniform1f(uniforms.zoom, 1.15);
+    refreshColors();
+    drawFrame(performance.now());
+  }
+
+  function movePointer(event) {
+    if (reduced.matches || !event.isPrimary || event.pointerType === "touch") return;
+    targetX = event.clientX / window.innerWidth;
+    targetY = 1 - event.clientY / window.innerHeight;
+  }
+
+  function leavePointer(event) {
+    if (event.type === "pointerup" && event.pointerType === "mouse") return;
+    targetX = targetY = .5;
+  }
+
+  function teardown() {
+    stop();
+    if (buffer) { gl.deleteBuffer(buffer); buffer = null; }
+    if (program) { gl.deleteProgram(program); program = null; }
+    uniforms = null;
+  }
+
+  if (!boot()) return;
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    canvas.hidden = true;
+    teardown();
+  });
+  canvas.addEventListener("webglcontextrestored", () => { if (boot()) resize(); });
+  new ResizeObserver(resize).observe(host);
+  new IntersectionObserver((entries) => {
+    const next = entries.some((entry) => entry.isIntersecting);
+    if (next === onScreen) return;
+    onScreen = next;
+    if (onScreen) resize(); else stop();
+  }).observe(host);
+  new MutationObserver(wake).observe(document.documentElement,
+    { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
+  scheme.addEventListener("change", wake);
+  reduced.addEventListener("change", resize);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else resize(); });
+  window.addEventListener("pointermove", movePointer, { passive: true });
+  window.addEventListener("pointerdown", movePointer, { passive: true });
+  window.addEventListener("pointerup", leavePointer, { passive: true });
+  window.addEventListener("pointercancel", leavePointer, { passive: true });
+  document.documentElement.addEventListener("pointerleave", leavePointer, { passive: true });
+  resize();
+}
+
+initSideRing();
+
 // ---- the sidebar --------------------------------------------------------------------------------------------------
 async function loadOverview(cwd, current = () => true, refreshSidebar = true) {
   const req = (loadOverview.req = (loadOverview.req || 0) + 1);

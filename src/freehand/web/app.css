@@ -212,7 +212,20 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 #app { display: grid; grid-template-columns: 264px minmax(0, 1fr); height: 100%; }
 #app.drawer { grid-template-columns: 264px minmax(0, 1fr) minmax(380px, 42%); }
 #side { background: var(--side); border-right: 1px solid var(--hair); padding: 16px 12px 12px; display: flex;
-        flex-direction: column; gap: 8px; min-height: 0; }
+        flex-direction: column; gap: 8px; min-height: 0; isolation: isolate; }
+/* A quiet procedural ring behind the sidebar's list: a canvas when WebGL runs, a blurred wash while it warms up or
+   when it cannot run. The field stays below the content and above the sidebar's own colour. */
+.side-field { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+              background: var(--side); }
+.side-field canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+.side-field canvas[hidden] { display: none; }
+.side-field:has(canvas[hidden])::before { content: ""; position: absolute; inset: -10%;
+  background: radial-gradient(circle closest-side at 50% 54%, transparent 42%,
+    color-mix(in srgb, var(--accent) 24%, transparent) 55%,
+    color-mix(in srgb, var(--ink) 18%, transparent) 62%,
+    color-mix(in srgb, var(--accent) 18%, transparent) 74%, transparent 100%);
+  filter: blur(16px); transform: skewY(-10deg); }
+@media (forced-colors: active) { .side-field { display: none; } }
 .drag { display: none; }
 /* in the desktop app on macOS there is no title bar: the window's buttons sit over the sidebar, and the top edges
    of the page are what the window is dragged by */

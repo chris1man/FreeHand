@@ -169,3 +169,17 @@ def test_palettes_are_a_setting_the_page_applies_with_a_light_and_a_dark_form():
                   "--syntax-function: #70b8ff;", "--syntax-type: #fbad60;", "--add: #28492c;",
                   "--del: #51272e;", "--link: #6aabf1;"):
         assert token in dark, token
+
+def test_the_sidebar_has_a_webgl_ring_with_a_css_fallback():
+    page = (ROOT / "src/freehand/web/index.html").read_text(encoding="utf-8")
+    app = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    css = (ROOT / "src/freehand/web/app.css").read_text(encoding="utf-8")
+    assert '<div class="side-field" aria-hidden="true"><canvas hidden></canvas></div>' in page
+    assert "#side {" in css and "isolation: isolate" in css
+    assert ".side-field { position: absolute; inset: 0; z-index: -1;" in css
+    assert ".side-field:has(canvas[hidden])::before" in css
+    assert "@media (forced-colors: active) { .side-field { display: none; } }" in css
+    assert "SIDE_RING_VERTEX" in app and "SIDE_RING_FRAGMENT" in app and "getContext(\"webgl\"" in app
+    assert "webglcontextlost" in app and "webglcontextrestored" in app
+    assert "prefers-reduced-motion: reduce" in app
+    assert 'getPropertyValue("--accent")' in app and 'getPropertyValue("--ink")' in app
