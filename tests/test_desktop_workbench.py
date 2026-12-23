@@ -80,3 +80,39 @@ def test_windows_draws_its_own_title_bar_inside_the_page():
     assert 'control("win-close", "close"' in page
     assert 'desktop.windowAction("maximize")' in page
     assert 'desktop.other :is(.brand, #head, #drawer > header) { -webkit-app-region: drag; }' in css
+
+
+def test_russian_is_a_full_optional_ui_language():
+    i18n = (ROOT / "src/freehand/web/i18n.js").read_text(encoding="utf-8")
+    workbench = (ROOT / "src/freehand/web/workbench.js").read_text(encoding="utf-8")
+    assert "const ru = {" in i18n and "const ruPatterns = [" in i18n
+    assert 'language === "ru" ? ru : zh' in i18n
+    assert 'value === "ru" ? "ru" : "en"' in i18n
+    assert '["ru", "Русский"]' in workbench
+    assert 'prefs.language === "ru" ? "ru" : "en"' in workbench
+    assert 'window.freehandTranslate = translate;' in i18n
+    assert 'window.freehandTranslate?.(en) || en' in workbench
+    suggestions = (ROOT / "src/freehand/web/suggestions.js").read_text(encoding="utf-8")
+    assert 'window.freehandTranslate?.("Ask anything, or describe a task")' in suggestions
+    app = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    assert 'window.freehandTranslate?.("New conversation")' in app
+
+
+def test_local_style_has_no_splash_and_a_plain_f_icon():
+    page = (ROOT / "src/freehand/web/index.html").read_text(encoding="utf-8")
+    app = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    icon = (ROOT / "src/freehand/web/favicon.svg").read_text(encoding="utf-8")
+    css = (ROOT / "src/freehand/web/app.css").read_text(encoding="utf-8")
+    assert "splash.js" not in page and "welcome-motion.js" not in page and "pen.js" not in page
+    assert "freehandWelcomeMotion" not in app and "logo-on-" not in app
+    assert "#0B0B0C" in icon and ">F</text>" in icon
+    assert '@import url("/fonts.css")' in css
+
+
+def test_projects_have_a_panel_and_a_colour_dot():
+    app = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    workbench = (ROOT / "src/freehand/web/workbench.js").read_text(encoding="utf-8")
+    server = (ROOT / "src/freehand/workbench.py").read_text(encoding="utf-8")
+    assert "projectDot" in app and "project-switch" in app
+    assert "Project details" in app and "openProject" in app
+    assert 'action == "project"' in server and "async project(body)" in workbench

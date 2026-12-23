@@ -2,6 +2,7 @@
 (() => {
   const hint = $("next-question"), words = $("next-question-text");
   const placeholder = input.placeholder;
+  const defaultPlaceholder = () => window.freehandTranslate?.("Ask anything, or describe a task") || placeholder;
   let job = null, navigating = false;
 
   const attachments = () => view.images.length || view.files.length || pendingAttachments().length;
@@ -15,7 +16,7 @@
     && item.turn === view.state?.suggestion_turn && eligible();
   const hide = () => {
     hint.hidden = true;
-    input.placeholder = placeholder;
+    input.placeholder = defaultPlaceholder();
     input.removeAttribute("aria-describedby");
   };
   const display = (result, item = job) => {

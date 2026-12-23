@@ -527,6 +527,18 @@ class Workbench:
                     continue
                 rows.append({"name": path.parent.name, "text": path.read_text(encoding="utf-8"), "path": str(path)})
             return {"items": rows}
+        if action == "project":
+            raw = data.get("folder")
+            require(isinstance(raw, str) and raw, "Choose a project first.", 409)
+            folder = Path(raw).expanduser().resolve()
+            listed = {str(Path(p["path"]).resolve()) for p in self.hub.projects(self.hub.cwd, limit=10**6)}
+            require(str(folder) in listed, "That project is not in the sidebar.", 403)
+            instructions = folder / "AGENTS.md"
+            return {"name": folder.name, "path": str(folder),
+                    "files": [p.name for p in sorted(folder.iterdir(), key=lambda p: p.name.lower())
+                               if p.is_file() and not p.name.startswith(".")][:200],
+                    "instructions": str(instructions) if instructions.is_file() else "",
+                    "skills": session.skills(folder, project=session.trust(folder) is True)}
         if action in ("git-summary", "scripts"):
             _, cwd, project = self.place(data)
             if action == "scripts":

@@ -13,21 +13,16 @@
 <link rel="stylesheet" href="/file-icons.css">
 </head>
 <body>
-<script src="/pen.js"></script>
-<script src="/splash.js"></script>
-<script src="/welcome-motion.js"></script>
 <div id="app">
   <aside id="side" aria-label="Sessions">
     <div class="drag"></div>
     <div class="brand">
-      <span class="logo">
-        <img class="on-light" src="logo-on-light.svg" alt="Freehand">
-        <img class="on-dark" src="logo-on-dark.svg" alt="Freehand">
-      </span>
+      <span class="logo">Freehand</span>
       <span class="brand-tools">
         <button id="hide-side" class="icon" type="button" aria-label="Hide the sidebar"></button>
       </span>
     </div>
+    <button id="project-switch" class="project-switch" type="button" hidden></button>
     <nav class="primary-nav" aria-label="Navigation">
       <button id="new" class="new" type="button" aria-current="page"><span>New conversation</span>
         <kbd data-key="N"></kbd></button>

@@ -1,3 +1,5 @@
+@import url("/fonts.css");
+
 /* Neutral surfaces and a consistent reading column keep attention on the conversation. */
 :root {
   --bg: #ffffff; --side: #f7f7f8; --raised: #ffffff; --ink: #18181b; --soft: #3f3f46; --muted: #71717a;
@@ -10,10 +12,10 @@
   --fill: rgba(24, 24, 27, .05); --fill-strong: rgba(24, 24, 27, .09); --thumb: #ffffff; --accent: #2f6fed;
   --spectrum: linear-gradient(90deg, #ffc42e 0%, #ff8a2a 14%, #ff4a4a 30%, #ff4d8d 46%, #d43dd0 62%, #7a4dff 78%,
                               #3a78ff 90%, #22c3f3 100%);
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans", sans-serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC", serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+          "Noto Sans", sans-serif;
+  --serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC", serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -145,8 +147,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .desktop.other:has(body > .pop) :is(.brand, #head, #drawer > header) { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; justify-content: space-between; padding: 2px 0 12px 8px; }
 .brand-tools { display: flex; gap: 2px; }
-.logo { display: block; line-height: 0; }
-.logo img { height: 27px; width: auto; }
+.logo { display: block; font-size: 18px; font-weight: 600; letter-spacing: -.45px; color: var(--ink); }
 #search.on { color: var(--ink); background: var(--press); }
 .find input { width: 100%; background: var(--raised); border: 1px solid var(--hair); padding: 5px 10px;
               font-size: 13px; border-radius: 8px; }
@@ -203,6 +204,17 @@ section.folded > :not(.side-head, .side-mark) { display: none; }
 .proj-head .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proj-head .tools { display: none; margin: -3px -5px -3px auto; }
 .proj-head:hover .tools, .proj-head:focus-within .tools, .proj-head .tools:has(.open) { display: flex; }
+.proj-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dot, var(--faint)); }
+.project-switch { display: flex; align-items: center; gap: 10px; width: calc(100% - 8px); margin: 0 4px 8px;
+                  padding: 8px 10px; border-radius: 8px; text-align: left; font-size: 13px; color: var(--soft); }
+.project-switch:hover { background: var(--hover); color: var(--ink); }
+.project-switch > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-switch .i:last-child { width: 14px; height: 14px; color: var(--faint); }
+.project-switch[hidden] { display: none; }
+.project-hero { margin-bottom: 20px; }
+.project-hero h2 { margin: 0; font: 600 22px/1.3 var(--serif); color: var(--ink); }
+.project-files { margin: 12px 0 0; padding: 0; list-style: none; font: 12px/1.8 var(--mono); color: var(--soft); }
+.project-files li { overflow-wrap: anywhere; }
 .proj .none, #conversation-list .none, #project-list > .none {
   display: block; font-size: 12px; color: var(--faint); padding: 3px 8px 4px 24px;
 }
@@ -327,8 +339,8 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 
 /* ---- welcome ---- */
 .welcome { padding: 24px 0 0; text-align: center; color: var(--muted); }
-.welcome-title { margin: 0 0 12px; font-size: clamp(24px, 2.4vw, 32px); line-height: 1.25;
-  font-weight: 550; letter-spacing: -.7px; color: var(--ink); }
+.welcome-title { margin: 0 0 12px; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.22;
+  font: 500 clamp(26px, 2.6vw, 36px)/1.22 var(--serif); letter-spacing: -.4px; color: var(--ink); }
 .welcome-description { font-size: 14px; }
 .welcome p { margin: 4px 0; }
 .welcome .where { margin-top: 22px; padding: 6px 14px; gap: 8px; font-size: 14.5px; color: var(--muted);
@@ -1154,14 +1166,6 @@ body.resizing { cursor: col-resize; user-select: none; }
   .act, .code-bar button, .file-more { min-height: 32px; min-width: 32px; }
 }
 
-/* the opening animation (splash.js): the page's background, light or dark, until the logo flies to the sidebar */
-#splash { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--bg);
-          -webkit-app-region: no-drag; }
-#splash svg { display: block; width: min(56vw, 600px); height: auto; overflow: visible; transform-origin: 0 0;
-              will-change: transform; }
-#splash .word { opacity: 0; }
-.splashing #side .logo { visibility: hidden; }
-
 /* ---- how it feels: one clock and one curve for everything that moves, so nothing appears or leaves abruptly ----
    Quick for a control answering the pointer, swift for what opens beside it, calm for a panel. Things arrive
    decelerating and leave faster than they came; reduced motion (above) turns all of it off. */
@@ -1787,14 +1791,8 @@ dialog:not(.settings):not(.rewind-dialog) .row .btn.danger:hover { background: c
 
 /* The README lettering is outlined, so it stays identical offline on every platform. */
 .welcome-brand { width: min(300px, 70%); margin: 0 auto 22px; }
-.welcome-brand img { width: 100%; height: auto; }
+.welcome-brand { font: 600 24px/1.2 var(--sans); letter-spacing: -.6px; color: var(--ink); }
 .welcome-tagline { width: min(390px, 90%); margin: 0 auto 12px; }
-.welcome-tagline img { display: block; width: 100%; height: auto; }
-/* welcome-motion.js: a drawing over the logo and the lettering while they are written, the images hidden under it */
-.welcome-brand, .welcome-tagline { position: relative; }
-.welcome-brand.writing > img, .welcome-tagline.writing > img { visibility: hidden; }
-.welcome-motion { position: absolute; left: 0; top: 0; width: 100%; height: auto; overflow: visible;
-                  pointer-events: none; }
 
 .turn.live > summary > .shimmer { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

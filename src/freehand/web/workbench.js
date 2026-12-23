@@ -1,14 +1,16 @@
 // Human-operated workbench. Nothing here runs an agent turn or silently adds text to the model's context.
 "use strict";
 (() => {
-  const sections = [["files", "Files", "文件"], ["git", "Git", "Git"], ["terminal", "Terminal", "终端"],
+  const sections = [["project", "Project", "项目"], ["files", "Files", "文件"], ["git", "Git", "Git"],
+    ["terminal", "Terminal", "终端"],
     ["preview", "Web preview", "网页预览"], ["tasks", "Activity", "活动"], ["workspaces", "Workspaces", "工作空间"],
     ["usage", "Usage", "用量"], ["trash", "Trash", "废纸篓"],
     ["skills", "Skills", "技能管理"], ["appearance", "Appearance", "外观"],
     ["health", "About", "关于"], ["compaction", "Context", "上下文"], ["shortcuts", "Shortcuts", "快捷键"]];
   const prefs = recall("freehand.appearance", { language: "en", font: "system", size: 14, density: "comfortable" });
   // The active language may change after the startup preferences were loaded.
-  const tr = (en, zh) => document.documentElement.lang === "zh-CN" ? zh || en : en;
+  const tr = (en, zh) => document.documentElement.lang === "zh-CN" ? zh || en
+    : window.freehandTranslate?.(en) || en;
   const label = (key) => { const s = sections.find((s) => s[0] === key); return tr(s[1], s[2]); };
   const defaultKeys = { new: "Mod+N", switcher: "Mod+K", settings: "Mod+,", sidebar: "Mod+B",
     files: "Alt+1", git: "Alt+2", terminal: "Mod+J", tasks: "Alt+4", health: "Alt+5", panel: "Mod+Alt+B" };
@@ -20,6 +22,7 @@
     if (hint) hint.textContent = keys.new.replace("Mod+", MOD);
   };
   let selected = "files";
+  let projectFolder = "";
   // a commit message being written outlives the Git panel being drawn again (a stage, an unstage, a refresh), one per
   // repository; it is let go once committed
   const commitDrafts = new Map();
@@ -494,6 +497,28 @@
     return box;
   }
   const panels = {
+    async project(body) {
+      const data = await request("project", { folder: projectFolder });
+      if (!active(body)) return;
+      const head = el("div", "project-hero");
+      head.append(el("h2", "", data.name), el("p", "lede mono", data.path));
+      const files = el("div", "card");
+      files.append(el("div", "what", el("b", "", tr("Project knowledge", "项目知识")),
+        el("span", "", tr("Files in this folder, given to the model as context", "此文件夹中的文件，会作为上下文提供给模型"))));
+      if (data.files.length) {
+        const list = el("ul", "project-files");
+        for (const name of data.files) list.append(el("li", "", name));
+        files.append(list);
+      } else files.append(el("span", "empty", tr("No files yet", "还没有文件")));
+      const instructions = el("div", "card");
+      instructions.append(el("div", "what", el("b", "", tr("Project instructions", "项目指令")),
+        el("span", "", data.instructions ? short(data.instructions) : tr("AGENTS.md is not written yet", "尚未创建 AGENTS.md"))));
+      const skills = el("div", "card");
+      skills.append(el("div", "what", el("b", "", tr("Skills from this project", "此项目的技能")),
+        el("span", "", data.skills.length ? data.skills.map((s) => s.name).join(", ") : tr("None yet", "还没有"))));
+      body.replaceChildren(head, el("h3", "", tr("Knowledge", "知识")), files,
+        el("h3", "", tr("Instructions", "指令")), instructions, skills);
+    },
     async files(body, sid) {
       // where the list was, per conversation: back from a file, or the tab opened again, it is there still
       let { folder, root, order, mode } = filesAt.get(sid) || { folder: ".", root: "work", order: "name", mode: "all" };
@@ -2568,7 +2593,8 @@
       const px = Math.min(22, Math.max(12, Number(prefs.size) || 14));
       const sizes = [...new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, px])].sort((a, b) => a - b);
       const fontSize = select(sizes.map((n) => [String(n), `${n} px`]), String(px), (v) => change("size", Number(v)));
-      const language = select([["en", "English"], ["zh", "简体中文"]], prefs.language, (v) => change("language", v));
+      const language = select([["en", "English"], ["zh", "简体中文"], ["ru", "Русский"]], prefs.language,
+    (v) => change("language", v));
       font.setAttribute("aria-label", "Font"); fontSize.setAttribute("aria-label", "Font size");
       language.setAttribute("aria-label", "Language");
       body.append(el("h3", "", tr("Appearance", "外观")),
@@ -2702,10 +2728,12 @@
     }
   }, true);
   function applyAppearance() {
-    document.documentElement.lang = prefs.language === "zh" ? "zh-CN" : "en";
+    document.documentElement.lang = prefs.language === "zh" ? "zh-CN"
+      : prefs.language === "ru" ? "ru" : "en";
     document.documentElement.dataset.density = prefs.density;
     document.documentElement.dataset.font = prefs.font;
     document.documentElement.style.setProperty("--user-font-size", `${prefs.size || 14}px`);
+    window.freehandLanguage?.(prefs.language);
     const translations = { "#new span": ["New conversation", "新建会话"], "#settings span": ["Settings", "设置"],
       "#conversations-heading": ["Conversations", "会话"], "#projects-heading": ["Projects", "项目"] };
     for (const [selector, labels] of Object.entries(translations)) {
@@ -2713,7 +2741,6 @@
     }
     input.placeholder = tr("Ask anything, or describe a task", "问个问题，或描述你想完成的任务");
     if (!view.state?.title && !$("title").isContentEditable) $("title").textContent = tr("New conversation", "新建会话");
-    window.freehandLanguage?.(prefs.language);
   }
   const inbox = $("inbox");
   inbox.prepend(activityGlyph());
@@ -2737,6 +2764,7 @@
     else if (adding) modelsView.adding = adding;
   };
   window.freehandWorkbench = { open, render, feedback, editor, resetModels, selected: () => selected,
+    openProject: (path) => { projectFolder = String(path || ""); open("project"); },
     actions: () => sections.map((s) => ({
       label: label(s[0]), detail: settingsTab[s[0]] ? tr("Settings", "设置") : tr("Side panel", "侧边面板"),
       run: () => open(s[0]),

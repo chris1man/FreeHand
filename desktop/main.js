@@ -259,7 +259,6 @@ async function smokeFrame(contents) {
   let waiting;
   for (let attempt = 0; attempt < 120; attempt++) {
     waiting = await contents.executeJavaScript(`
-      document.getElementById('splash') ? 'opening animation' :
       (typeof iconsAsking !== 'undefined' && iconsAsking) || document.querySelector('.setup-tile .initial')
         ? 'service icons' : ''`);
     if (!waiting) {

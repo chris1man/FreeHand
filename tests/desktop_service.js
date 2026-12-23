@@ -129,7 +129,7 @@ async function check() {
     let captures = 0, checks = 0, paints = 0;
     const loading = script => {
       if (script.includes("requestAnimationFrame")) { paints++; return; }
-      assert.match(script, /splash/);
+      assert.match(script, /service icons/);
       assert.match(script, /iconsAsking/);
       return ++checks === 1;
     };

@@ -395,6 +395,17 @@ const when = (ts) => {
 const windowsPath = (path) => /^(?:[a-z]:[\\/]|\\\\)/i.test(path);
 const pathKey = (path) => windowsPath(path) ? path.replaceAll("\\", "/") : path;
 const baseName = (path) => pathKey(path).split("/").filter(Boolean).pop() || "/";
+const PROJECT_COLORS = ["#d97757", "#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4"];
+const projectColor = (path) => {
+  let hash = 0;
+  for (const ch of pathKey(path || "")) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  return PROJECT_COLORS[Math.abs(hash) % PROJECT_COLORS.length];
+};
+const projectDot = (path) => {
+  const dot = el("span", "proj-dot");
+  dot.style.setProperty("--dot", projectColor(path));
+  return dot;
+};
 function joinPath(root, relative) {
   if (!relative) return root;
   const sep = windowsPath(root) && root.includes("\\") ? "\\" : "/";
@@ -2769,7 +2780,8 @@ function setState(state) {
   queueMicrotask(() => dispatchEvent(new Event("freehand-state")));   // workspace tools follow the current session
   const busy = atWork(state);
   if (!$("title").isContentEditable) {                // being renamed: what the person types stays
-    $("title").textContent = state?.title || (document.documentElement.lang === "zh-CN" ? "新建会话" : "New conversation");
+    $("title").textContent = state?.title || window.freehandTranslate?.("New conversation")
+      || (document.documentElement.lang === "zh-CN" ? "新建会话" : "New conversation");
   }
   $("title").classList.toggle("archived", Boolean(state && state.archived));
   drawTitle();
@@ -3196,7 +3208,8 @@ function projectHead(p, open, browse = false) {
     tools.append(button);
   };
   tool("more", "Project menu", (button) => popMenu(button, [
-    ...(p.missing ? [] : [["New conversation here", () => openFolder(p.path)]]),
+    ...(p.missing ? [] : [["New conversation here", () => openFolder(p.path)],
+      ["Project details", () => window.freehandWorkbench?.openProject(p.path)]]),
     ["Copy its path", () => copy(p.path, "path copied")],
     ...(p.archived ? [[`Archived sessions (${p.archived})…`, () => showArchived(p)]] : []),
     "-", ["Remove from the sidebar", () => removeProject(p)],
@@ -3206,7 +3219,7 @@ function projectHead(p, open, browse = false) {
   // a closed folder for a folded project, an open one for a project whose conversations show
   const mark = icon(open ? "folderOpen" : "folder");
   mark.classList.add("fold-mark");
-  head.append(mark, el("span", "name", p.name), tools);
+  head.append(projectDot(p.path), mark, el("span", "name", p.name), tools);
   if (browse) {
     head.classList.add("row", "folder");
     head.classList.toggle("current", open);
@@ -3424,6 +3437,13 @@ function drawSessionLists() {
     if (open) appendSessions(box, p);
     list.append(box);
   }
+  const chip = $("project-switch");
+  const here = projects.find((p) => p.path === view.cwd);
+  chip.hidden = !here;
+  if (here) {
+    chip.replaceChildren(projectDot(here.path), el("span", "", here.name), icon("chev"));
+    chip.title = short(here.path);
+  }
   if (!projects.length) list.append(el("div", "none", "No projects yet"));
   if ((view.overview?.projects_total ?? projects.length) > shown.length) list.append(viewAll("projects"));
   drawActivity();
@@ -3589,14 +3609,7 @@ const NEEDS_MODEL = "Connect a model to send this. Your message stays here until
 // itself again
 function welcome(still = false) {
   const box = el("div", "welcome");
-  const brand = el("div", "welcome-brand");
-  for (const theme of ["light", "dark"]) {
-    const logo = el("img", `on-${theme}`);
-    logo.src = `logo-on-${theme}.svg`;
-    logo.alt = "Freehand";
-    brand.append(logo);
-  }
-  box.append(brand);
+  box.append(el("div", "welcome-brand", "Freehand"));
   const ready = !view.overview || view.overview.ready;
   if (ready && $("notice").querySelector("[data-needs-model]")) notice("");   // connected: said and done
   if (!ready) {
@@ -3629,12 +3642,8 @@ function welcome(still = false) {
     return box;
   }
   const title = el("h2", "welcome-title welcome-tagline");
-  const lettering = el("img");
-  lettering.src = "welcome-tagline.svg";
-  lettering.alt = "Give the model a freehand!";
-  title.append(lettering);
+  title.append(el("span", "", "Give the model a freehand!"));
   box.append(title);
-  if (!still) window.freehandWelcomeMotion?.(box);
   if (view.overview) {                                // the next session's project, or its own persistent folder
     const where = el("button", "chip where");
     where.type = "button";
@@ -6344,6 +6353,7 @@ $("attach").append(icon("plus"));
 $("new").prepend(icon("plus"));
 $("add-project").append(icon("plus"));
 $("new-conversation").append(icon("plus"));
+$("project-switch").addEventListener("click", (event) => pickProject(event.currentTarget));
 for (const id of SECTIONS) setupSection(id);
 $("sessions").addEventListener("scroll", markStuck, { passive: true });
 new ResizeObserver(markStuck).observe($("sessions"));
