@@ -148,4 +148,24 @@ def test_palettes_are_a_setting_the_page_applies_with_a_light_and_a_dark_form():
     # Claude has its own light and dark forms, and the dark one follows the theme
     assert ':root[data-palette="claude"] {' in css
     assert 'data-palette="claude"][data-theme="dark"]' in css
-    assert "--accent: #c96442;" in css and "--accent: #d9825f;" in css
+    light = css.split(':root[data-palette="claude"] {', 1)[1].split("}", 1)[0]
+    dark = css.split(':root[data-theme="dark"][data-palette="claude"] {', 1)[1].split("}", 1)[0]
+    media_dark = css.split(':root:not([data-theme="light"])[data-palette="claude"] {', 1)[1].split("}", 1)[0]
+    assert media_dark.split() == dark.split()
+    # the whole palette is Claude's own, not Freehand's base colours showing through
+    for token in ("--bg: #faf9f5;", "--side: #f0eee6;", "--raised: #ffffff;", "--ink: #141413;",
+                  "--soft: #3d3d3a;", "--muted: #73726c;", "--faint: #9c9a92;", "--hair: #e8e6dc;",
+                  "--fill: #f0eee6;", "--accent: #c6613f;", "--select: rgba(198, 97, 63, .22);",
+                  "--red: #a42528;", "--ok: #006c10;", "--amber: #895902;", "--codebg: #ffffff;",
+                  "--syntax-keyword: #8100c2;", "--syntax-string: #008000;", "--syntax-number: #007f80;",
+                  "--syntax-function: #0051c2;", "--syntax-type: #b24a00;", "--add: #cee7d0;",
+                  "--del: #f1ced5;", "--link: #1757ac;"):
+        assert token in light, token
+    for token in ("--bg: #262624;", "--side: #1f1e1d;", "--raised: #30302e;", "--ink: #faf9f5;",
+                  "--soft: #d1cfc5;", "--muted: #9c9a92;", "--faint: #73726c;", "--hair: #3d3d3a;",
+                  "--accent: #d97757;", "--select: rgba(217, 119, 87, .28);", "--red: #f49090;",
+                  "--ok: #53c556;", "--amber: #e49c06;", "--codebg: #1a1918;",
+                  "--syntax-keyword: #cc7bf4;", "--syntax-string: #9be963;", "--syntax-number: #5eeded;",
+                  "--syntax-function: #70b8ff;", "--syntax-type: #fbad60;", "--add: #28492c;",
+                  "--del: #51272e;", "--link: #6aabf1;"):
+        assert token in dark, token
