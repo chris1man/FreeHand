@@ -84,6 +84,12 @@ const activityGlyph = () => {
   return svg;
 };
 const desktop = window.freehandDesktop || null;
+// The desktop shell names its product (Freehandt in the Tauri app); the browser page is plain Freehand.
+const BRAND = (desktop && desktop.product) || "Freehand";
+// Text written with the default name follows the product the page runs in.
+const brandText = (text) => (BRAND === "Freehand" ? text : text.replaceAll(BRAND, "Freehand").replaceAll("Freehand", BRAND));
+window.freehandBrand = BRAND;
+window.freehandBrandText = brandText;
 // A minimized desktop window is not a hidden page in WebView2: the shell's init script sends
 // freehand-window-visibility, and the page treats that as hidden too (the sidebar ring rests, polling stops).
 let shellHidden = false;
@@ -132,7 +138,8 @@ async function api(path, body) {
   }
   return readResponse(response);
 }
-const GONE = "Freehand's server cannot be reached. Is `freehand web` still running? What you typed is kept.";
+const GONE = brandText("Freehand's server cannot be reached. Is `freehand web` still running? What you typed is "
+  + "kept.");
 const STALE = "This page is from a server that has since restarted. Open the address `freehand web` printed "
   + "(running it again prints it); what you typed is kept.";
 const at = (path) => `/api/sessions/${view.session}/${path}`;
@@ -1766,7 +1773,7 @@ function showEvent(ev) {
   switch (ev.type) {
     case "deleted":                                   // in another tab or window
       if (view.deleting === view.session) break;
-      toast("this session was deleted (moved to Freehand's trash folder)");
+      toast(brandText("this session was deleted (moved to Freehand's trash folder)"));
       clearSession();
       loadOverview().catch(() => {});
       break;
@@ -1981,7 +1988,7 @@ function showEvent(ev) {
       setState(ev.state);
       if (!stick) { view.stuck = false; log.scrollTop = top; syncLatest(); }   // where the person was reading
       // "send it once that turn is done": it is done, and the note would stay to say otherwise
-      if (!ev.state.elsewhere && $("notice").textContent.includes("another Freehand window or terminal")) notice("");
+      if (!ev.state.elsewhere && $("notice").textContent.includes(`another ${BRAND} window or terminal`)) notice("");
       refreshChanged();
       loadOverview().catch(() => {});
       if (ev.done) {
@@ -2082,13 +2089,13 @@ function ended(id, title, body) {
     return;
   }
   if (desktop && desktop.notify) {                    // the app's own card (desktop/notice.js), in the page's look
-    desktop.notify(title || "Freehand", body, id, { ok: body === "The model is done.",
+    desktop.notify(title || BRAND, body, id, { ok: body === "The model is done.",
       dark: getComputedStyle(document.documentElement).colorScheme === "dark", lang: document.documentElement.lang });
     return;
   }
   if (!window.Notification || Notification.permission !== "granted") return;
   try {
-    const note = new Notification(title || "Freehand", { body, tag: `freehand-${id}` });
+    const note = new Notification(title || BRAND, { body, tag: `freehand-${id}` });
     note.onclick = () => {
       window.focus();
       if (desktop && desktop.focus) desktop.focus();
@@ -2818,7 +2825,7 @@ function drawTitle() {
   // the open session by its live state: its row is only as fresh as the last overview
   const busy = atWork(st) || rows.some((r) => r.busy && r.id !== view.session);
   const unseen = rows.some(unreadRow);
-  document.title = (busy ? "● " : unseen ? "✓ " : "") + (st && st.title ? `${st.title} · Freehand` : "Freehand");
+  document.title = (busy ? "● " : unseen ? "✓ " : "") + (st && st.title ? `${st.title} · ${BRAND}` : BRAND);
 }
 
 // The model and the effort of this session. Before there is one: those a session started here would get, or those
@@ -3001,7 +3008,7 @@ function hint() {
   const left = stopping ? "Stopping…"
     : busy ? (view.state && view.state.steer ? `Enter steers · ${MOD}Enter queues · Esc stops`
       : `Enter sends for the next step · ${MOD}Enter queues · Esc stops`)
-    : view.state && view.state.elsewhere ? "Working in another Freehand window or terminal: followed here as it goes"
+    : view.state && view.state.elsewhere ? `Working in another ${BRAND} window or terminal: followed here as it goes`
       : `Enter sends · ${MOD}Enter queues · Shift+Enter new line`;
   $("hint").replaceChildren(el("span", "", left));
 }
@@ -3859,7 +3866,7 @@ const renameSession = guard(async (id, title) => {
 
 const deleteSession = guard(async (id, title) => {
   const sure = await confirmDialog("Delete this session?", `“${title || id}”\nIt is moved to the trash folder in `
-    + "Freehand's home, not erased. The files it changed stay as they are.", "Delete", { danger: true });
+    + brandText("Freehand's home, not erased. The files it changed stay as they are."), "Delete", { danger: true });
   if (!sure) return;
   view.deleting = id;                                 // its "deleted" event is this tab's own doing
   await api(`/api/sessions/${id}/delete`, {});
@@ -3880,11 +3887,11 @@ const NEEDS_MODEL = "Connect a model to send this. Your message stays here until
 // itself again
 function welcome(still = false) {
   const box = el("div", "welcome");
-  box.append(el("div", "welcome-brand", "Freehand"));
+  box.append(el("div", "welcome-brand", BRAND));
   const ready = !view.overview || view.overview.ready;
   if (ready && $("notice").querySelector("[data-needs-model]")) notice("");   // connected: said and done
   if (!ready) {
-    box.append(el("h2", "welcome-title", "Welcome to Freehand"));
+    box.append(el("h2", "welcome-title", `Welcome to ${BRAND}`));
     // the services as Models offers them, each with its brand; one opens Models on adding it
     const setup = el("div", "setup");
     setup.append(el("p", "setup-lede", "Pick the service you have an account with to start."));
@@ -3908,7 +3915,8 @@ function welcome(still = false) {
       tile.addEventListener("click", () => connect(tab));
       tiles.append(tile);
     }
-    setup.append(tiles, el("p", "setup-note", "Freehand talks to the service directly, with your own account or key."));
+    setup.append(tiles, el("p", "setup-note",
+      brandText("Freehand talks to the service directly, with your own account or key.")));
     box.append(setup);
     return box;
   }
@@ -4293,7 +4301,8 @@ async function createSession() {
     const folder = el("div", "trust-folder");
     folder.title = err.project;
     folder.append(icon("folder"), el("span", "", short(err.project)));
-    about.append(folder, el("p", "", "Either way, commands run with your permissions: Freehand has no sandbox. "
+    about.append(folder, el("p", "", brandText("Either way, commands run with your permissions: Freehand has no ")
+      + "sandbox. "
       + "Use a container for code you do not trust."));
     const trusted = await choose("Do you trust the files in this folder?", about, [
       { value: true, label: "Yes, I trust this folder", detail: "Its AGENTS.md and project skills are loaded" },
@@ -6135,18 +6144,20 @@ const showContext = guard(async () => {
 const TABS = [["defaults", "General"], ["appearance", "Appearance"], ["shortcuts", "Shortcuts"],
               ["account", "Models"], ["context", "Context"], ["mcp", "MCP servers"], ["skills", "Skills"],
               ["usage", "Usage"], ["workspaces", "Workspaces"], ["trash", "Trash"], ["about", "About"]];
-const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: "Freehand" };
+const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: BRAND };
 // what each page is for, under its title: one line, in the person's terms
 const SETTINGS_HEADS = {
-  defaults: ["General", "How conversations behave, and when Freehand asks for your attention."],
+  defaults: ["General", brandText("How conversations behave, and when Freehand asks for your attention.")],
   appearance: ["Appearance", "Theme, type and spacing. The theme follows you to every window."],
   shortcuts: ["Shortcuts", "Keys for what you do most. Choose one and press the new keys."],
-  account: ["Models", "The model new conversations use, and how Freehand reaches it. Open conversations keep theirs."],
+  account: ["Models", brandText("The model new conversations use, and how Freehand reaches it. "
+    + "Open conversations keep theirs.")],
   context: ["Context", "What happens when a long conversation outgrows the model's context window."],
   mcp: ["MCP servers", "Tools from MCP servers. The model reaches them from bash with freehand mcp."],
   skills: ["Skills", "Instructions you keep for particular kinds of task, read by the model when one matches."],
   usage: ["Usage", "What your conversations cost, estimated from the tokens they used."],
-  workspaces: ["Workspaces", "Folders Freehand made so a conversation could work apart from your checkout."],
+  workspaces: ["Workspaces", brandText("Folders Freehand made so a conversation could work apart from your "
+    + "checkout.")],
   trash: ["Trash", "Deleted conversations, with their history, until you delete them for good."],
   about: ["About", ""],
 };
@@ -6523,10 +6534,10 @@ async function openSettings(tab = null, adding = null) {
       about() {
         const hero = el("div", "about-hero");
         const mark = el("img");
-        mark.src = "favicon.svg";
+        mark.src = BRAND === "Freehand" ? "favicon.svg" : "favicon-freehandt.svg";
         mark.alt = "";
         const words = el("div");
-        words.append(el("b", "", `Freehand ${data.version}`),
+        words.append(el("b", "", `${BRAND} ${data.version}`),
                      el("span", "", "One loop, one bash tool, and a transcript the model edits itself."));
         hero.append(mark, words);
         pane.append(hero, el("h3", "", "Where things are"));
@@ -6634,6 +6645,12 @@ $("settings").prepend(icon("gear"));
 const NEW_KEY = desktop ? `${MOD}N` : `⇧${MOD}O`;
 $("new").querySelector("kbd").textContent = NEW_KEY;
 if (desktop) document.documentElement.classList.add("desktop", desktop.platform === "darwin" ? "mac" : "other");
+if (BRAND !== "Freehand") {                             // the desktop product's own wordmark and mark
+  const logo = document.querySelector(".brand .logo");
+  if (logo) logo.textContent = BRAND;
+  const icon = document.querySelector('link[rel="icon"]');
+  if (icon) icon.href = "favicon-freehandt.svg";
+}
 
 // Windows and Linux have no native application menu: the same commands live in the page's own header, drawn with
 // the page's own menu component instead of the operating system's chrome. macOS keeps its conventional menu bar.
@@ -6647,8 +6664,8 @@ if (desktop && desktop.platform !== "darwin") {
   const appMenu = el("button", "icon");
   appMenu.type = "button";
   appMenu.id = "app-menu";
-  appMenu.title = "Freehand menu";
-  appMenu.setAttribute("aria-label", "Freehand menu");
+  appMenu.title = `${BRAND} menu`;
+  appMenu.setAttribute("aria-label", `${BRAND} menu`);
   appMenu.setAttribute("aria-haspopup", "menu");
   appMenu.dataset.menu = "app";
   appMenu.append(icon("menu"));
@@ -6679,7 +6696,7 @@ if (desktop && desktop.platform !== "darwin") {
     ["Reload window", () => desktop.appCommand("reload"), "", "Ctrl+R"],
     ["Developer tools", () => desktop.appCommand("devtools"), "", "Ctrl+Shift+I"],
     "-",
-    ["Quit Freehand", () => desktop.appCommand("quit")],
+    [`Quit ${BRAND}`, () => desktop.appCommand("quit")],
   ], "app-menu"));
 
   // The page is also the window's chrome: its own controls, drag area and a small system menu.
@@ -7065,7 +7082,7 @@ const removeProject = guard(async (p) => {
   const next = sessionGroups(view.overview).find((other) => other.path !== p.path && !other.missing);
   if (p.path !== view.cwd) await loadOverview();
   else if (next) await openFolder(next.path);
-  else { toast("this is the folder Freehand was opened in: it stays"); return; }
+  else { toast(brandText("this is the folder Freehand was opened in: it stays")); return; }
   toast("removed from the sidebar; its sessions are kept");
 });
 $("add-project").addEventListener("click", () => addProject());

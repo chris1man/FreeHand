@@ -258,13 +258,16 @@
     [/^(\d+) files? changed$/, "$1 个文件有改动"], [/^(\d+) files?$/, "$1 个文件"],
     [/^(\d+) sessions?$/, "$1 个会话"], [/^(\d+)m$/, "$1 分钟"], [/^(\d+)h$/, "$1 小时"],
   ];
+  // The desktop shell's product name (Freehandt in the Tauri app); the dictionaries spell the default Freehand.
+  const brand = window.freehandBrand || "Freehand";
+  const brandText = (text) => (brand === "Freehand" ? text : text.replaceAll(brand, "Freehand").replaceAll("Freehand", brand));
   // The dictionary of the active language for a page's own (English) words, whatever the language is: update()
   // uses it to recognise a translation it wrote earlier.
   const lookup = (source) => {
-    const key = source.trim();
+    const key = (brand === "Freehand" ? source : source.replaceAll(brand, "Freehand")).trim();
     const dict = language === "ru" ? ru : zh;
-    if (dict[key]) return dict[key];
-    for (const [re, to] of (language === "ru" ? ruPatterns : patterns)) if (re.test(key)) return key.replace(re, to);
+    if (dict[key]) return brandText(dict[key]);
+    for (const [re, to] of (language === "ru" ? ruPatterns : patterns)) if (re.test(key)) return brandText(key.replace(re, to));
     return null;
   };
   // What the page's scripts ask for: the words of the active language, or nothing in English so that callers

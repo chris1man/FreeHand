@@ -84,6 +84,27 @@ def test_the_sidebar_ring_runs_while_content_moves_and_rests_with_reduced_motion
     page.wait_for(f"{canvas}.toDataURL() !== window.__sideRing", timeout=3)
 
 
+def test_the_desktop_product_brands_the_page_freehandt(page):
+    # The desktop shell names its product over the bridge: the page's wordmarks, title, icon and translations follow.
+    page.call("Page.addScriptToEvaluateOnNewDocument", {
+        "source": "window.freehandDesktop = { product: 'Freehandt', platform: 'win32' };"})
+    page.call("Page.reload")
+    page.wait_for("typeof view !== 'undefined' && Boolean(view.overview) && Boolean(window.freehandBrand)")
+    page.eval("view.overview.ready = false; log.replaceChildren(welcome())")
+    page.wait_for("Boolean(log.querySelector('.welcome-title'))")
+    assert page.eval("log.querySelector('.welcome-brand').textContent") == "Freehandt"
+    assert page.eval("log.querySelector('.welcome-title').textContent") == "Welcome to Freehandt"
+    assert page.eval("document.querySelector('.brand .logo').textContent") == "Freehandt"
+    assert page.eval("document.title") == "Freehandt"
+    assert page.eval("document.querySelector('link[rel=icon]').getAttribute('href')") == "favicon-freehandt.svg"
+    page.eval("freehandLanguage('zh')")
+    page.wait_for("log.querySelector('.welcome-title').textContent === '欢迎使用 Freehandt'")
+    assert page.eval("log.querySelector('.welcome-brand').textContent") == "Freehandt"
+    page.eval("freehandLanguage('en')")
+    page.wait_for("log.querySelector('.welcome-title').textContent === 'Welcome to Freehandt'")
+    assert page.eval("log.querySelector('.welcome-brand').textContent") == "Freehandt"
+
+
 def test_reduced_motion_leaves_everything_still(page, tmp_path):
     page.call("Emulation.setEmulatedMedia", STILL)
     session(page, tmp_path)

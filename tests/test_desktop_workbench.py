@@ -67,6 +67,19 @@ def test_windows_draws_its_own_title_bar_inside_the_page():
     assert 'desktop.other :is(.brand, #head, #drawer > header) { -webkit-app-region: drag; }' in css
 
 
+def test_the_desktop_ui_carries_the_freehandt_brand():
+    bridge = (ROOT / "desktop" / "ui" / "bridge.js").read_text(encoding="utf-8")
+    window = desktop_source("window.rs")
+    page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    i18n = (ROOT / "src/freehand/web/i18n.js").read_text(encoding="utf-8")
+    assert 'product: "__FREEHAND_PRODUCT__"' in bridge
+    assert "__FREEHAND_PRODUCT__" in window and "crate::package::PRODUCT_NAME" in window
+    assert "window.freehandBrand = BRAND" in page and "favicon-freehandt.svg" in page
+    assert "window.freehandBrand" in i18n
+    mark = (ROOT / "src/freehand/web/favicon-freehandt.svg").read_text(encoding="utf-8")
+    assert ">Ft</text>" in mark and "#0B0B0C" in mark
+
+
 def test_a_minimized_window_tells_the_page_so_the_sidebar_ring_rests():
     window = desktop_source("window.rs")
     page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")

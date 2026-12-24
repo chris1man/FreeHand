@@ -85,7 +85,9 @@ pub fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce() -> T + Send 
 }
 
 fn script() -> String {
-    BRIDGE.replace("__FREEHAND_PLATFORM__", crate::package::platform())
+    BRIDGE
+        .replace("__FREEHAND_PLATFORM__", crate::package::platform())
+        .replace("__FREEHAND_PRODUCT__", crate::package::PRODUCT_NAME)
 }
 
 fn create_main(app: &AppHandle, address: &str) -> Result<WebviewWindow, String> {

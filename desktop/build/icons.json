@@ -1,8 +1,11 @@
 {
   "sha256": {
     "src/freehand/web/favicon.svg": "cba0abd32e4f20d7e9cc6aca7ef556f2cf9ddedf3880894c4bb7fa7ae285173c",
+    "src/freehand/web/favicon-freehandt.svg": "a43cae88f2905589c67431b6e659913fe9e4ee60510d2425482a5186b3e86754",
     "desktop/build/icon.png": "8366ba9302cd03f734d3ee346bbb16f4f1ed4f72ec3f70d84038ec033fd333f4",
-    "desktop/build/icon-mac.png": "8fdf684eed538a1a10b29ce61dbc3f428cd93cd18aafab6d71802d7b8fdfc979"
+    "desktop/build/icon-mac.png": "8fdf684eed538a1a10b29ce61dbc3f428cd93cd18aafab6d71802d7b8fdfc979",
+    "desktop/build/icon-freehandt.png": "7c6a1bcda4a6b0b9388b2986e84dbece0ac5ff17a552be46359a91cd68da7f65",
+    "desktop/build/icon-freehandt-mac.png": "b52b3270d7f6d0f4e9db5d8a376fc95f83d44ffffaede5f8984281e39bc8bb14"
   },
   "size": 1024,
   "mac_tile": 824

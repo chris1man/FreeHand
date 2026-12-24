@@ -97,6 +97,7 @@
 
   window.freehandDesktop = {
     platform: PLATFORM,
+    product: "__FREEHAND_PRODUCT__",
     pickFolder: () => invoke("pick_folder"),
     shortcuts: () => invoke("get_shortcuts"),
     windowAction: (name) => invoke("window_control", { action: String(name) }),

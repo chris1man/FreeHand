@@ -54,8 +54,10 @@ def test_signature_and_original_spectrum_match_in_both_themes_and_readme():
 
 def test_desktop_rasters_are_current_and_have_the_expected_canvas():
     manifest = json.loads((ROOT / "desktop/build/icons.json").read_text())
-    outputs = {"desktop/build/icon.png", "desktop/build/icon-mac.png"}
-    assert set(manifest["sha256"]) == outputs | {"src/freehand/web/favicon.svg"}
+    outputs = {"desktop/build/icon.png", "desktop/build/icon-mac.png",
+               "desktop/build/icon-freehandt.png", "desktop/build/icon-freehandt-mac.png"}
+    sources = {"src/freehand/web/favicon.svg", "src/freehand/web/favicon-freehandt.svg"}
+    assert set(manifest["sha256"]) == outputs | sources
     assert manifest["size"] == 1024 and manifest["mac_tile"] == 824
     for name, digest in manifest["sha256"].items():
         data = (ROOT / name).read_bytes()
@@ -72,8 +74,10 @@ def test_desktop_packages_use_the_current_icons():
     for needed in ("icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns",
                    "icons/icon.ico"):
         assert needed in icons and (ROOT / "desktop/src-tauri" / needed).is_file(), needed
-    # the installed app and the notice card draw the same artwork the icon set was generated from
-    source = (ROOT / "desktop/build/icon.png").read_bytes()
+    # the installed app and the notice card draw the desktop product's own mark (the Ft monogram)
+    mark = svg("src/freehand/web/favicon-freehandt.svg")
+    assert mark.find(NS + "text").text == "Ft" and mark.find(NS + "rect").get("fill") == "#0B0B0C"
+    source = (ROOT / "desktop/build/icon-freehandt.png").read_bytes()
     generated = (ROOT / "desktop/src-tauri/icons/icon.png").read_bytes()
     assert generated[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", generated[16:24]) == (512, 512)
     assert (ROOT / "desktop/ui/icon.png").read_bytes() == source
