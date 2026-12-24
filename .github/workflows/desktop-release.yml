@@ -151,12 +151,9 @@ jobs:
         with:
           pattern: Freehand-*
           path: ${{ runner.temp }}/desktop-artifacts
-      - name: Gather installers
-        run: |
-          mkdir -p "$RUNNER_TEMP/desktop-release"
-          find "$RUNNER_TEMP/desktop-artifacts" -type f \
-            \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) \
-            -exec cp {} "$RUNNER_TEMP/desktop-release/" \;
+      - name: Stage installers under the names the app looks for
+        working-directory: desktop
+        run: node scripts/release-desktop.js stage "$RUNNER_TEMP/desktop-artifacts" "$RUNNER_TEMP/desktop-release"
       - name: Create one release draft without overwriting existing releases
         working-directory: desktop
         env:

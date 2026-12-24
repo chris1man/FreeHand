@@ -1,6 +1,6 @@
-// Build runners never publish: only this joined, verified installer set can become a release draft. Release
-// discovery and installation are separate: the app checks GitHub releases and opens the official installer for
-// this computer (src-tauri/src/updates.rs); nothing installs in place.
+// Build runners never publish: only this staged, renamed and verified installer set can become a release draft.
+// Release discovery and installation are separate: the app checks GitHub releases and opens the official
+// installer for this computer (src-tauri/src/updates.rs), whose expected asset names must match `expected`.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -17,24 +17,65 @@ function settings(version, channel, macSigned) {
   }
 }
 
-// What the package job uploads per platform: the installers Tauri's bundlers write, matched by shape rather than
-// by exact name because each bundler spells its own.
-function installers(directory) {
-  const names = fs.readdirSync(directory).filter((name) => fs.lstatSync(path.join(directory, name)).isFile());
-  const pick = (pattern) => names.filter((name) => pattern.test(name)).sort();
-  const dmg = pick(/\.dmg$/);
-  const deb = pick(/\.deb$/), rpm = pick(/\.rpm$/), appimage = pick(/\.AppImage$/);
-  const problems = [];
-  if (dmg.length !== 2 || !dmg.some((name) => /aarch64|arm64/.test(name))
-    || !dmg.some((name) => /x64|x86_64/.test(name))) problems.push("expected one arm64 and one x64 disk image");
-  if (deb.length !== 1 || !deb[0].endsWith("_amd64.deb")) problems.push("expected one amd64 deb package");
-  if (rpm.length !== 1 || !rpm[0].endsWith(".x86_64.rpm")) problems.push("expected one x86_64 rpm package");
-  if (appimage.length !== 1 || !appimage[0].endsWith("_amd64.AppImage")) problems.push("expected one amd64 AppImage");
-  const found = [...dmg, ...deb, ...rpm, ...appimage];
-  const extra = names.filter((name) => !found.includes(name) && !/\.(sig|sha256)$/.test(name));
-  if (extra.length) problems.push(`unexpected files: ${extra.join(", ")}`);
-  if (problems.length) throw new Error(problems.join("; "));
-  return [...found].sort();
+// The asset names a release publishes and the app looks for. The bundlers name their files after the product,
+// binary and architecture (`Freehand_0.2.0_aarch64.dmg`, `freehand-desktop_0.2.0_amd64.deb`,
+// `Freehand_0.2.0_x64-setup.exe`, ...), so `stage` renames them to these names before anything is uploaded.
+function expected(version) {
+  return {
+    mac: [`Freehand-${version}-arm64.dmg`, `Freehand-${version}.dmg`],
+    linux: [`Freehand-${version}.AppImage`, `freehand-desktop_${version}_amd64.deb`,
+      `freehand-desktop-${version}.x86_64.rpm`],
+    windows: [`Freehand-Setup-${version}.exe`],
+  };
+}
+
+// The published name for one installer a bundler produced, or null for anything that is not an installer.
+// macOS needs the architecture in the bundler's file name; the other names do not depend on how it is spelled.
+function published(version, name) {
+  const lower = name.toLowerCase();
+  const names = expected(version);
+  if (lower.endsWith(".dmg")) {
+    if (/aarch64|arm64/.test(lower)) return names.mac[0];
+    if (/x64|x86_64/.test(lower)) return names.mac[1];
+    return null;
+  }
+  if (lower.endsWith(".appimage")) return names.linux[0];
+  if (lower.endsWith(".deb")) return names.linux[1];
+  if (lower.endsWith(".rpm")) return names.linux[2];
+  if (/setup[^\\/]*\.exe$/.test(lower)) return names.windows[0];
+  return null;
+}
+
+function walk(directory) {
+  const found = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) found.push(...walk(full));
+    else if (entry.isFile()) found.push(full);
+  }
+  return found;
+}
+
+// Copies the installers the package runners uploaded into a fresh directory under their published names and
+// checks that every platform and architecture of the release matrix is there exactly once. Other files the
+// runners left (MSI, signatures, checksums) are ignored. A Windows installer is optional: the matrix has none.
+function stage(source, output, version) {
+  if (fs.existsSync(output)) throw new Error("Output directory must not already exist");
+  const names = expected(version);
+  const picked = new Map();
+  for (const file of walk(source)) {
+    const target = published(version, path.basename(file));
+    if (!target) continue;
+    if (picked.has(target)) {
+      throw new Error(`Duplicate installer for ${target}: ${path.relative(source, file)}`);
+    }
+    picked.set(target, file);
+  }
+  const missing = [...names.mac, ...names.linux].filter((name) => !picked.has(name));
+  if (missing.length) throw new Error(`Missing installers: ${missing.join(", ")}`);
+  fs.mkdirSync(output, { recursive: true });
+  for (const [target, file] of picked) fs.copyFileSync(file, path.join(output, target));
+  return fs.readdirSync(output).sort();
 }
 
 function publish(directory, { version, channel, macSigned, commit }, run = execFileSync) {
@@ -57,7 +98,16 @@ function publish(directory, { version, channel, macSigned, commit }, run = execF
     }
     if (object.type !== "commit" || object.sha !== commit) throw new Error("Existing tag points to another commit");
   }
-  const files = installers(directory).map((name) => path.join(directory, name));
+  const names = expected(version);
+  const allowed = [...names.mac, ...names.linux, ...names.windows].sort();
+  const present = fs.readdirSync(directory).filter((name) => fs.lstatSync(path.join(directory, name)).isFile()).sort();
+  const unexpected = present.filter((name) => !allowed.includes(name));
+  const missing = [...names.mac, ...names.linux].filter((name) => !present.includes(name));
+  if (unexpected.length || missing.length) {
+    throw new Error("Release directory must hold exactly the staged installers"
+      + ` (unexpected: ${unexpected.join(", ") || "none"}; missing: ${missing.join(", ") || "none"})`);
+  }
+  const files = present.map((name) => path.join(directory, name));
   const notes = [`Desktop ${channel} build. Verify installation and upgrades on each target before publishing.`,
     "Installers are replaced by hand: download the one for this computer and install it over the old version."];
   if (!macSigned) {
@@ -76,15 +126,18 @@ if (require.main === module) {
       const [channel, signed] = args;
       if (!["true", "false"].includes(signed)) throw new Error("Specify whether macOS builds are signed");
       settings(version, channel, signed === "true");
+    } else if (command === "stage") {
+      const [source, output] = args;
+      for (const name of stage(source, output, version)) console.log(`Staged ${name}`);
     } else if (command === "publish") {
       const [directory, channel, signed, commit] = args;
       if (!["true", "false"].includes(signed)) throw new Error("Specify whether macOS builds are signed");
       publish(directory, { version, channel, macSigned: signed === "true", commit });
-    } else throw new Error("Expected settings or publish");
+    } else throw new Error("Expected settings, stage or publish");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
   }
 }
 
-module.exports = { settings, installers, publish };
+module.exports = { settings, expected, published, stage, publish };

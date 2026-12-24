@@ -189,7 +189,8 @@ def test_desktop_publishing_joins_all_platforms_and_never_lets_builders_upload()
     assert "if: inputs.publish" in publishing
     assert "always()" not in publishing and "continue-on-error" not in source
     assert "merge-multiple: true" not in publishing
-    assert "release-desktop.js publish" in publishing
+    assert "release-desktop.js stage" in publishing and "release-desktop.js publish" in publishing
+    assert publishing.index("release-desktop.js stage") < publishing.index("release-desktop.js publish")
     assert "RELEASE_COMMIT: ${{ github.sha }}" in publishing
 
 
@@ -245,8 +246,9 @@ def test_windows_install_and_browser_are_part_of_the_required_jobs():
 def test_local_windows_desktop_builds_are_not_published_by_the_release_workflows():
     workflow = (WORKFLOWS / 'desktop-release.yml').read_text()
     publisher = (ROOT / 'desktop/scripts/release-desktop.js').read_text(encoding='utf-8')
-    assert 'windows-' not in workflow and '.exe' not in workflow
-    assert '.exe' not in publisher and 'Freehand-Setup-' not in publisher
+    assert 'windows-' not in workflow and '.exe' not in workflow      # the release matrix has no Windows runner
+    assert 'Freehand-Beta-Setup-' not in publisher                     # local build names never reach a release as-is
+    assert 'Freehand-Setup-${version}.exe' in publisher                # a Windows installer is optional and renamed
     data = json.loads((ROOT / 'desktop/package.json').read_text())
     assert 'tauri build' in data['scripts']['dist'] and 'name-installer.js' in data['scripts']['dist']
     assert "install.ps1" not in (WORKFLOWS / "release.yml").read_text()

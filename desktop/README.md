@@ -39,14 +39,14 @@ See the update and release requirements below.
 
 ## Install the RPM on Fedora
 
-Download the `freehand-VERSION-1.x86_64.rpm` asset from
+Download the `freehand-desktop-VERSION.x86_64.rpm` asset from
 [GitHub Releases](https://github.com/microsoft/FreeHand/releases) when available, replacing `VERSION` below with
 that release's version. Install it with dnf so dependencies and installed files are managed by the system:
 
 ```sh
-sudo dnf install ./freehand-VERSION-1.x86_64.rpm
-rpm -q freehand                          # show the installed version
-sudo dnf remove freehand                 # uninstall the app
+sudo dnf install ./freehand-desktop-VERSION.x86_64.rpm
+rpm -q freehand-desktop                  # show the installed version
+sudo dnf remove freehand-desktop         # uninstall the app
 ```
 
 Launch **Freehand** from your desktop's application menu. The package includes the CLI; no separate Python or Node
@@ -183,12 +183,17 @@ Neither channel offers an older or equal version. A channel is selected at build
 suffix. There is no periodic background polling and nothing is downloaded without confirmation.
 
 Publishing is an explicit workflow input and creates **one draft** after the shared CI checks and all three native
-builds succeed. The publishing job checks the collected installers (one arm64 and one x64 disk image, one deb, one
-rpm, one AppImage) and uploads them together. It refuses to overwrite an existing release or a tag on another
-commit. Review the draft, keep its prerelease flag consistent with `channel`, and test it before publishing. See
-[releasing](../docs/releasing.md). The official repository is fixed in `src-tauri/src/updates.rs` and
-`scripts/release-desktop.js`; forks must change these as well as `package.json` before distributing their own
-installers.
+builds succeed. The bundlers name their files after the product, binary and architecture
+(`Freehand_0.2.0_aarch64.dmg`, `freehand-desktop_0.2.0_amd64.deb`, `Freehand_0.2.0_x64-setup.exe`, ...). The
+publishing job stages the collected installers into a fresh directory and renames them to the published asset
+names the app looks for: `Freehand-<version>-arm64.dmg`, `Freehand-<version>.dmg`, `Freehand-<version>.AppImage`,
+`freehand-desktop_<version>_amd64.deb`, `freehand-desktop-<version>.x86_64.rpm`, and `Freehand-Setup-<version>.exe`
+for a Windows installer (optional; the release matrix has no Windows runner — `Freehand-Beta-Setup-*.exe` from a
+local build maps to it). Staging refuses a missing or duplicate installer; the publish step refuses anything but
+that staged set, an existing release, or a tag on another commit. Review the draft, keep its prerelease flag
+consistent with `channel`, and test it before publishing. See [releasing](../docs/releasing.md). The official
+repository and the asset names are fixed in `src-tauri/src/updates.rs` and `scripts/release-desktop.js` (a test keeps
+them equal); forks must change these as well as `package.json` before distributing their own installers.
 
 ### Checking and installing updates
 
@@ -202,8 +207,7 @@ this computer and the person replaces the app with it:
   `Freehand-Setup-<version>.exe` (Windows x64), `Freehand-<version>-arm64.dmg` or `Freehand-<version>.dmg` (macOS),
   `Freehand-<version>.AppImage`, `freehand-desktop_<version>_amd64.deb` or `freehand-desktop-<version>.x86_64.rpm`
   (Linux). A missing or unsupported package links to the release page, never a package for another architecture or
-  from another host. The publisher must upload the Linux and macOS installers under exactly these names; the
-  bundlers' own file names differ, so `scripts/release-desktop.js` has to rename them (not wired up yet).
+  from another host.
 - The dialog names the version; **Later** postpones. Nothing is downloaded by the app and nothing is installed in
   place. Finish running tasks and close Freehand before replacing it, as the dialog says.
 - Discovery failures are not reported as “up to date”.
