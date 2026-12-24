@@ -134,7 +134,7 @@ npm ci
 npm run dist
 ```
 
-Dans `desktop\src-tauri\target\release\bundle\nsis`, double-cliquez sur `Freehand-Beta-Setup-*.exe` pour installer **Freehand**, puis ouvrez
+Dans `desktop\src-tauri\target\release\bundle\nsis`, double-cliquez sur `Freehandt-Beta-Setup-*.exe` pour installer **Freehandt**, puis ouvrez
 l’application depuis le menu Démarrer. Cet installeur local non signé inclut la CLI. Pour essayer l’application
 sans l’installer, remplacez `npm run dist` par `npm start`.
 

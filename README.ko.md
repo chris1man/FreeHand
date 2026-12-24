@@ -129,7 +129,7 @@ npm ci
 npm run dist
 ```
 
-`desktop\src-tauri\target\release\bundle\nsis` 폴더의 `Freehand-Beta-Setup-*.exe`를 두 번 클릭해 설치한 뒤 시작 메뉴에서 **Freehand**를 여세요.
+`desktop\src-tauri\target\release\bundle\nsis` 폴더의 `Freehandt-Beta-Setup-*.exe`를 두 번 클릭해 설치한 뒤 시작 메뉴에서 **Freehandt**를 여세요.
 직접 빌드한 설치 파일은 서명되지 않았으며 CLI를 포함합니다. 설치하지 않고 사용해 보려면 마지막 명령인 `npm run dist` 대신 `npm start`를 실행하세요.
 
 #### macOS 및 Linux

@@ -95,7 +95,7 @@ pub fn notify(app: AppHandle, title: String, body: String, id: String, look: Val
     let ok = look.get("ok").and_then(|value| value.as_bool()).unwrap_or(false);
     let dark = look.get("dark").and_then(|value| value.as_bool()).unwrap_or(false);
     let lang = clip(look.get("lang").and_then(|value| value.as_str()).unwrap_or("en"), 16);
-    let title = if title.is_empty() { "Freehand".to_owned() } else { clip(&title, 200) };
+    let title = if title.is_empty() { crate::package::PRODUCT_NAME.to_owned() } else { clip(&title, 200) };
     crate::notices::show(
         &app,
         crate::notices::Note { title, body: clip(&body, 500), id, ok, dark, lang, sound: true },

@@ -111,5 +111,5 @@ pub fn run() {
             window::focus_main(app);
         }));
     }
-    builder.run(tauri::generate_context!()).expect("error while running Freehand");
+    builder.run(tauri::generate_context!()).expect("error while running the desktop shell");
 }

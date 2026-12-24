@@ -25,7 +25,7 @@ fn script(error: &str) -> String {
 
 fn open(app: &AppHandle, error: String, sender: Sender<String>) -> Result<(), String> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("recovery.html".into()))
-        .title("Freehand recovery")
+        .title(format!("{} recovery", crate::package::PRODUCT_NAME))
         .inner_size(560.0, 420.0)
         .min_inner_size(420.0, 320.0)
         .center()

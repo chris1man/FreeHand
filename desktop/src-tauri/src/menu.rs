@@ -42,11 +42,11 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let updates = MenuItemBuilder::with_id("check-updates", "Check for Updates…").build(app)?;
 
     let about = AboutMetadata {
-        name: Some("Freehand".into()),
+        name: Some(crate::package::PRODUCT_NAME.into()),
         version: Some(crate::package::version()),
         ..Default::default()
     };
-    let app_menu = SubmenuBuilder::new(app, "Freehand")
+    let app_menu = SubmenuBuilder::new(app, crate::package::PRODUCT_NAME)
         .about(Some(about))
         .separator()
         .item(&settings)
@@ -55,7 +55,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         .hide_others()
         .show_all()
         .separator()
-        .quit_with_text("Quit Freehand")
+        .quit_with_text(format!("Quit {}", crate::package::PRODUCT_NAME))
         .build()?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&new_session)

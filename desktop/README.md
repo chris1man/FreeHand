@@ -2,7 +2,8 @@
 
 A window around `freehand web`. The shell is [Tauri 2](https://tauri.app): a small Rust program over the system's
 webview (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux) — no Electron, no Chromium and no Node.js in
-the installed app. It has no agent logic: released builds include the CLI, while a development checkout prefers its
+the installed app. The desktop product is called **Freehandt** (install folder, shortcut, application menu and its own
+state folder) so it sits beside the Electron build; the CLI (`freehand`) and the page keep the Freehand name. It has no agent logic: released builds include the CLI, while a development checkout prefers its
 own `.venv` CLI, then a bundled or installed `freehand`. It asks for the background server (`freehand web
 --background`, which starts one when there is none) and shows its page. Sessions, settings and credentials are the
 ones the terminal uses (`~/.freehand`), so a session started in one can be continued in the other.
@@ -103,9 +104,9 @@ npm run dist       # bundle:cli, tauri build, name-installer.js
 
 Outputs are in `desktop/src-tauri/target/release/bundle/`:
 
-- Windows x64: `nsis/Freehand-Beta-Setup-<version>.exe` (renamed from Tauri's `*-setup.exe` by
-  `scripts/name-installer.js`), plus an MSI; the installer is per-user (`%LOCALAPPDATA%\Freehand`).
-- macOS: `dmg/*.dmg` (Apple Silicon and Intel) and `macos/Freehand.app`.
+- Windows x64: `nsis/Freehandt-Beta-Setup-<version>.exe` (renamed from Tauri's `*-setup.exe` by
+  `scripts/name-installer.js`), plus an MSI; the installer is per-user (`%LOCALAPPDATA%\Freehandt`).
+- macOS: `dmg/*.dmg` (Apple Silicon and Intel) and `macos/Freehandt.app`.
 - Linux x64: `deb/*.deb`, `rpm/*.rpm`, `appimage/*.AppImage`.
 
 `build/icon.png` is the logo's square icon, edge to edge, for Linux and Windows. `build/icon-mac.png` is the same
@@ -188,7 +189,7 @@ builds succeed. The bundlers name their files after the product, binary and arch
 publishing job stages the collected installers into a fresh directory and renames them to the published asset
 names the app looks for: `Freehand-<version>-arm64.dmg`, `Freehand-<version>.dmg`, `Freehand-<version>.AppImage`,
 `freehand-desktop_<version>_amd64.deb`, `freehand-desktop-<version>.x86_64.rpm`, and `Freehand-Setup-<version>.exe`
-for a Windows installer (optional; the release matrix has no Windows runner — `Freehand-Beta-Setup-*.exe` from a
+for a Windows installer (optional; the release matrix has no Windows runner — `Freehandt-Beta-Setup-*.exe` from a
 local build maps to it). Staging refuses a missing or duplicate installer; the publish step refuses anything but
 that staged set, an existing release, or a tag on another commit. Review the draft, keep its prerelease flag
 consistent with `channel`, and test it before publishing. See [releasing](../docs/releasing.md). The official
@@ -217,9 +218,9 @@ The app offers startup retry, a CLI picker, data-folder access, installation hel
 HTTP port. Desktop changes also have a private local write-ahead backup until the service acknowledges them. Service
 restart preserves saved conversations and drafts, refuses to interrupt model turns, and closes integrated
 terminals. The app's own files (`state.json` — window place, last folder, shortcuts, open session — and
-`draft-recovery.json`) are in the same user-data folder the Electron shell used (`%APPDATA%\Freehand`,
-`~/Library/Application Support/Freehand`, `~/.config/Freehand`), so they carry over; ordinary session/credential
-data remains under `FREEHAND_HOME` (normally `~/.freehand`).
+`draft-recovery.json`) are in its own user-data folder, `%APPDATA%\Freehandt` / `~/Library/Application Support/Freehandt`
+/ `~/.config/Freehandt`, beside the Electron shell's `Freehand` folder so both can run side by side without
+overwriting each other; ordinary session/credential data remains under `FREEHAND_HOME` (normally `~/.freehand`).
 
 Known gaps of this shell compared with the Electron one: on macOS the shell does not generate document thumbnails
 yet (dropped PDFs and office documents keep their icon); in-place macOS/Linux updates are replaced by the manual

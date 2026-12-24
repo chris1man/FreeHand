@@ -68,7 +68,7 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
     // The window keeps one size and one place while it shows. Where no card is, the pointer passes through.
     #[allow(unused_mut)]
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("notice.html".into()))
-        .title("Freehand notice")
+        .title(format!("{} notice", crate::package::PRODUCT_NAME))
         .inner_size(WIDTH, HEIGHT)
         .visible(false)
         .decorations(false)

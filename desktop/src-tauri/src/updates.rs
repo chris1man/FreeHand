@@ -168,8 +168,8 @@ fn manual(app: &tauri::AppHandle, release: &Value, url: Option<String>, reason: 
     let primary = if url.is_some() { "Open installer download" } else { "Open release page" };
     let go = app
         .dialog()
-        .message(format!("Freehand {version} is available\n\n{detail}"))
-        .title("Freehand")
+        .message(format!("{} {version} is available\n\n{detail}", crate::package::PRODUCT_NAME))
+        .title(crate::package::PRODUCT_NAME)
         .kind(MessageDialogKind::Info)
         .buttons(MessageDialogButtons::OkCancelCustom(primary.into(), "Later".into()))
         .blocking_show();
@@ -178,7 +178,8 @@ fn manual(app: &tauri::AppHandle, release: &Value, url: Option<String>, reason: 
     }
     let target = url.unwrap_or_else(|| format!("{RELEASES}/tag/{tag}"));
     let _ = app.opener().open_url(target, None::<&str>);
-    json!({ "message": "Opened the official download. Finish tasks and close Freehand before replacing the app." })
+    json!({ "message": format!("Opened the official download. Finish tasks and close {} before replacing the app.",
+        crate::package::PRODUCT_NAME) })
 }
 
 fn package_type(app: &tauri::AppHandle) -> String {

@@ -27,7 +27,8 @@ const crate = cargo.match(/^tauri = \{ version = "([^"]+)"/m)?.[1];
 assert.equal(crate, cli.version, "the tauri crate and the CLI move together");
 
 // The config keeps the installed app's identity and the bundled CLI's place.
-assert.equal(config.productName, "Freehand");
+assert.equal(config.productName, "Freehandt");
+assert.equal(manifest.productName, config.productName, "the manifest and the Tauri config name the product alike");
 assert.equal(config.identifier, "com.microsoft.freehand");
 assert.equal(config.version, "../package.json");
 assert.equal(config.build.frontendDist, "../ui");

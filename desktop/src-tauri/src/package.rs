@@ -3,6 +3,10 @@
 use serde_json::Value;
 use std::sync::OnceLock;
 
+// The desktop product's name as Windows, macOS and Linux show it: the install folder, the shortcut, the
+// application menu and its own state folder. It differs from the CLI and the page, which are still Freehand.
+pub const PRODUCT_NAME: &str = "Freehandt";
+
 fn manifest() -> &'static Value {
     static PACKAGE: OnceLock<Value> = OnceLock::new();
     PACKAGE.get_or_init(|| serde_json::from_str(include_str!("../../package.json")).unwrap_or(Value::Null))

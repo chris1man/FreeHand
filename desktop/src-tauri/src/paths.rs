@@ -14,7 +14,7 @@ pub fn user_data_dir() -> PathBuf {
     } else {
         dirs::data_dir()
     };
-    base.unwrap_or_else(std::env::temp_dir).join("Freehand")
+    base.unwrap_or_else(std::env::temp_dir).join(crate::package::PRODUCT_NAME)
 }
 
 pub fn state_path() -> PathBuf {
@@ -29,5 +29,17 @@ pub fn home_dir() -> PathBuf {
     match std::env::var_os("FREEHAND_HOME") {
         Some(home) if !home.is_empty() => PathBuf::from(home),
         _ => dirs::home_dir().unwrap_or_else(std::env::temp_dir).join(".freehand"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_state_folder_is_named_after_the_desktop_product() {
+        if std::env::var_os("FREEHAND_DESKTOP_USER_DATA").is_none() {
+            assert_eq!(user_data_dir().file_name().and_then(|name| name.to_str()), Some("Freehandt"));
+        }
     }
 }

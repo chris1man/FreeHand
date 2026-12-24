@@ -70,7 +70,8 @@ pub fn zoom(app: &AppHandle, direction: i32) {
 
 pub fn message(app: &AppHandle, text: &str) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-    let _ = app.dialog().message(text).title("Freehand").kind(MessageDialogKind::Info).blocking_show();
+    let _ = app.dialog().message(text).title(crate::package::PRODUCT_NAME).kind(MessageDialogKind::Info)
+        .blocking_show();
 }
 
 // Tauri wants windows created on the main thread; the launch, recovery and command paths run elsewhere.
@@ -97,7 +98,7 @@ fn create_main(app: &AppHandle, address: &str) -> Result<WebviewWindow, String> 
     let url = url::Url::parse(&format!("{address}{session}")).map_err(|error| error.to_string())?;
 
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-        .title("Freehand")
+        .title(crate::package::PRODUCT_NAME)
         .inner_size(bounds.map(|b| b.width as f64).unwrap_or(1280.0), bounds.map(|b| b.height as f64).unwrap_or(860.0))
         .min_inner_size(420.0, 480.0)
         .visible(false)
@@ -377,9 +378,10 @@ pub async fn launch(app: AppHandle) {
                 Err(failure) => error = failure,
             }
         } else {
-            error =
-                "The bundled CLI is missing. Reinstall Freehand, or choose an existing CLI for development."
-                    .to_owned();
+            error = format!(
+                "The bundled CLI is missing. Reinstall {}, or choose an existing CLI for development.",
+                crate::package::PRODUCT_NAME
+            );
         }
         if smoke {
             eprintln!("{error}");
