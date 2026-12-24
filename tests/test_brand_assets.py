@@ -63,10 +63,16 @@ def test_desktop_rasters_are_current_and_have_the_expected_canvas():
 
 
 def test_desktop_packages_use_the_current_icons():
-    build = json.loads((ROOT / "desktop/package.json").read_text())["build"]
-    assert build["mac"]["icon"] == "build/icon-mac.png"
-    assert build["linux"]["icon"] == "build/icon.png"
-    assert {"build/icon.png", "build/icon-mac.png"} <= set(build["files"])
+    config = json.loads((ROOT / "desktop/src-tauri/tauri.conf.json").read_text())
+    icons = config["bundle"]["icon"]
+    for needed in ("icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns",
+                   "icons/icon.ico"):
+        assert needed in icons and (ROOT / "desktop/src-tauri" / needed).is_file(), needed
+    # the installed app and the notice card draw the same artwork the icon set was generated from
+    source = (ROOT / "desktop/build/icon.png").read_bytes()
+    generated = (ROOT / "desktop/src-tauri/icons/icon.png").read_bytes()
+    assert generated[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", generated[16:24]) == (512, 512)
+    assert (ROOT / "desktop/ui/icon.png").read_bytes() == source
 
 
 def test_web_serves_the_same_brand_assets_that_ship_on_disk():

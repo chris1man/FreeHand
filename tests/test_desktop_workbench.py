@@ -1,81 +1,66 @@
-"""Desktop recovery and packaging contracts; no update server or user credentials."""
+"""Desktop shell and packaging contracts for the Tauri app; no update server or user credentials."""
 from pathlib import Path
 import json
-import shutil
-import subprocess
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_desktop_source_ui_and_cli_selection():
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("Node is not installed")
-    result = subprocess.run([node, str(Path(__file__).with_name("desktop_development.js"))], capture_output=True,
-                            text=True, timeout=15)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout == "ok\n"
+def desktop_source(name):
+    return (ROOT / "desktop" / "src-tauri" / "src" / name).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("script", ["desktop_recovery.js", "desktop_service.js"])
-def test_desktop_service_recovery(script):
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("Node is not installed")
-    result = subprocess.run([node, str(Path(__file__).with_name(script))], capture_output=True,
-      text=True, timeout=15)
-    assert result.returncode == 0, result.stderr
-
-
-def test_packaging_includes_cli_and_signed_release_configuration():
+def test_packaging_keeps_identity_bundled_cli_and_signed_macos_builds():
     data = json.loads((ROOT / "desktop" / "package.json").read_text())
-    assert data["build"]["extraResources"][0]["to"] == "freehand"
-    # released under Microsoft's name: installed copies update in place only while this stays the same
-    assert data["build"]["appId"] == "com.microsoft.freehand"
-    assert data["build"]["mac"]["notarize"] and data["build"]["mac"]["hardenedRuntime"]
-    assert data["build"]["mac"].get("identity") != "-"
-    assert data["dependencies"]["electron-updater"]
-    assert "bundle:cli" in data["scripts"]["dist"]
-    source = (ROOT / "desktop" / "main.js").read_text(encoding="utf-8")
-    assert source.index('"freehand", cli)') < source.index('const dirs =')
-    updates = (ROOT / "desktop" / "updates.js").read_text()
-    assert "updates.js" in data["build"]["files"]
-    assert 'autoUpdater.autoDownload = false' in updates
-    assert 'autoUpdater.autoInstallOnAppQuit = false' in updates
-    assert 'event.sender === win?.webContents' in source
-    assert 'if (DEVELOPMENT) return' in source
-    assert 'extraMetadata.freehandDevelopment=true' in (ROOT / "desktop/scripts/dev-app.js").read_text()
+    config = json.loads((ROOT / "desktop" / "src-tauri" / "tauri.conf.json").read_text())
+    assert config["bundle"]["resources"] == {"../runtime/freehand": "freehand"}
+    # released under Microsoft's name: the installed app keeps the identifier Electron used
+    assert config["identifier"] == "com.microsoft.freehand"
+    assert config["bundle"]["macOS"]["hardenedRuntime"] is True
+    assert config["bundle"]["windows"]["webviewInstallMode"]["type"] == "downloadBootstrapper"
+    assert "electron" not in data.get("dependencies", {}) and "electron" not in data["devDependencies"]
+    assert data["devDependencies"] == {"@tauri-apps/cli": data["devDependencies"]["@tauri-apps/cli"]}
+    assert "bundle:cli" in data["scripts"]["dist"] and "tauri build" in data["scripts"]["dist"]
+    source = desktop_source("service.rs")
+    assert 'join("freehand").join(cli)' in source
+    assert source.index('join("freehand").join(cli)') < source.index('get("cli")')  # bundled before a remembered CLI
+    updates = desktop_source("updates.rs")
+    assert "pub fn development() -> bool" in updates and "if development()" in updates
+    bridge = (ROOT / "desktop" / "ui" / "bridge.js").read_text(encoding="utf-8")
+    assert 'invoke("pick_folder")' in bridge and 'invoke("restart_service")' in bridge
+    assert 'invoke("check_updates")' in bridge and 'invoke("file_thumbnail"' in bridge
 
 
-def test_the_window_appears_with_its_first_frame_not_as_an_empty_window_before_it():
-    main = (ROOT / "desktop/main.js").read_text(encoding="utf-8")
-    assert "show: false" in main and 'win.once("ready-to-show", reveal)' in main
-    assert 'once("did-fail-load", reveal)' in main               # a page that failed still gets its window
-    assert "nativeTheme?.shouldUseDarkColors" in main            # and its colour until then is the system's
+def test_the_window_appears_when_the_page_has_loaded_not_as_an_empty_window_before_it():
+    window = desktop_source("window.rs")
+    assert ".visible(false)" in window
+    assert "PageLoadEvent::Finished" in window and "loaded(window.app_handle(), &window)" in window
+    assert "a page that failed to load, or never drew, still gets its window" in window
+    assert "fallback.show()" in window                 # and a page that never drew still gets its window
 
 
 def test_windows_moves_its_menu_into_the_page_instead_of_the_native_chrome():
-    main = (ROOT / "desktop/main.js").read_text(encoding="utf-8")
+    menu = desktop_source("menu.rs")
     page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
-    preload = (ROOT / "desktop/preload.js").read_text(encoding="utf-8")
-    assert 'Menu.setApplicationMenu(null)' in main
-    assert 'process.platform !== "darwin") win.webContents.on("before-input-event"' in main
-    assert 'ipcMain.on("app-command"' in main and 'ipcMain.handle("get-shortcuts"' in main
-    assert 'appCommand: (name)' in preload and 'shortcuts: ()' in preload
+    bridge = (ROOT / "desktop" / "ui" / "bridge.js").read_text(encoding="utf-8")
+    window = desktop_source("window.rs")
+    # the native menu bar is built for macOS only; elsewhere the page's header carries the commands
+    assert 'if !cfg!(target_os = "macos") {' in menu
+    assert 'listen("command"' in bridge and 'invoke("window_shortcut"' in bridge
+    assert 'invoke("get_window_keys")' in bridge and 'window.addEventListener("keydown",' in bridge
+    assert 'emit("command"' in window
+    assert 'appCommand: (name)' in bridge and 'shortcuts: ()' in bridge
     assert 'desktop.platform !== "darwin"' in page and 'id = "app-menu"' in page
     assert 'popMenu(appMenu' in page and 'desktop.appCommand("quit")' in page
 
 
 def test_windows_draws_its_own_title_bar_inside_the_page():
-    main = (ROOT / "desktop/main.js").read_text(encoding="utf-8")
+    window = desktop_source("window.rs")
     page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
-    preload = (ROOT / "desktop/preload.js").read_text(encoding="utf-8")
+    bridge = (ROOT / "desktop" / "ui" / "bridge.js").read_text(encoding="utf-8")
     css = (ROOT / "src/freehand/web/app.css").read_text(encoding="utf-8")
-    assert 'frame: false' in main and 'ipcMain.on("window-control"' in main
-    assert 'window-maximized' in main
-    assert 'windowAction: (name)' in preload and 'onMaximized: (listener)' in preload
+    assert ".decorations(false)" in window and "pub fn window_control" in desktop_source("bridge.rs")
+    assert 'emit("window-maximized"' in window
+    assert 'windowAction: (name)' in bridge and 'onMaximized: (listener)' in bridge
     assert 'control("win-min", "winMin"' in page and 'control("win-max", "winMax"' in page
     assert 'control("win-close", "close"' in page
     assert 'desktop.windowAction("maximize")' in page

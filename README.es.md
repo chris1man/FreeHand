@@ -122,8 +122,9 @@ Inicia sesión desde la aplicación o con `freehand login`. Encontrarás más in
 #### Windows x64
 
 La versión preliminar de Windows se compila desde el código fuente. Instala
-[Git for Windows](https://git-scm.com/download/win), [uv](https://docs.astral.sh/uv/) y
-[Node.js](https://nodejs.org/) 22.12 o posterior. Abre PowerShell en la raíz del repositorio y ejecuta:
+[Git for Windows](https://git-scm.com/download/win), [uv](https://docs.astral.sh/uv/),
+[Node.js](https://nodejs.org/) 22.12 o posterior y [Rust](https://rustup.rs/) (cadena de herramientas MSVC estable
+con las herramientas de compilación de C++ de Visual Studio). Abre PowerShell en la raíz del repositorio y ejecuta:
 
 ```powershell
 uv sync --locked
@@ -132,7 +133,7 @@ npm ci
 npm run dist
 ```
 
-En `desktop\dist`, haz doble clic en `Freehand-Beta-Setup-*.exe` para instalar **Freehand** y abre la aplicación
+En `desktop\src-tauri\target\release\bundle\nsis`, haz doble clic en `Freehand-Beta-Setup-*.exe` para instalar **Freehand** y abre la aplicación
 desde el menú Inicio. El instalador local no está firmado e incluye la CLI. Para probar la aplicación sin instalarla,
 sustituye `npm run dist` por `npm start`.
 
@@ -147,13 +148,13 @@ de cuarentena una vez antes de abrirla:
 xattr -cr /Applications/Freehand.app
 ```
 
-También puedes compilarla desde el código fuente (Node 22.12 o posterior, y `freehand` instalado como se
+También puedes compilarla desde el código fuente (Node 22.12 o posterior, Rust, y `freehand` instalado como se
 indica en [Instalación](#instalación)):
 
 ```bash
 git clone https://github.com/microsoft/FreeHand.git && cd FreeHand/desktop
 npm install
-npm run app        # builds desktop/dist/mac-arm64/Freehand.app; `npm start` runs it without building
+npm start          # ejecuta la app desde el código fuente; `npm run dist` compila los instaladores en src-tauri/target/release/bundle/
 ```
 
 ## La idea

@@ -1,5 +1,6 @@
 """Render the desktop's deferred-update notice in the real page, without a model or a running task."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -27,8 +28,10 @@ def test_pending_desktop_update_notice_in_the_real_page(client, chrome_page, lan
         chrome_page.eval("show({type:'user',text:'请检查桌面应用更新后的后台服务。',n:0}); "
                          "show({type:'assistant',text:'正在检查后台服务。更新会等待当前任务完成，不会中断执行。'}); "
                          "setInput('任务完成后，请继续检查更新结果。'); keepDraft()")
-        source = (Path(__file__).resolve().parents[1] / "desktop" / "main.js").read_text()
-        notice = source.split("function showServiceUpdate() {", 1)[1].split("\n}", 1)[0]
+        source = (Path(__file__).resolve().parents[1] / "desktop" / "src-tauri" / "src" / "window.rs").read_text()
+        zh = re.search(r'UPDATED_NOTICE_ZH: &str = "([^"]+)";', source).group(1)
+        en = re.search(r'UPDATED_NOTICE_EN: &str =\s*"([^"]+)";', source).group(1)
+        notice = f"notice(document.documentElement.lang === 'zh-CN' ? '{zh}' : '{en}');"
         # Evaluate the launcher's exact renderer script: a mock translation helper could hide a missing page API.
         chrome_page.eval("(() => { const serviceStale = true; const win = {webContents: {"
                          "executeJavaScript: script => Promise.resolve((0, eval)(script))}}; " + notice + " })()")

@@ -115,7 +115,7 @@ freehand web              # 在浏览器中打开同样的会话
 #### Windows x64
 
 Windows 预览版需要从源码构建。请安装 [Git for Windows](https://git-scm.com/download/win)、
-[uv](https://docs.astral.sh/uv/) 和 [Node.js](https://nodejs.org/) 22.12 或更高版本，在仓库根目录打开 PowerShell，依次运行：
+[uv](https://docs.astral.sh/uv/)、[Node.js](https://nodejs.org/) 22.12 或更高版本，以及 [Rust](https://rustup.rs/)（稳定版 MSVC 工具链和 Visual Studio C++ 生成工具），在仓库根目录打开 PowerShell，依次运行：
 
 ```powershell
 uv sync --locked
@@ -124,7 +124,7 @@ npm ci
 npm run dist
 ```
 
-双击 `desktop\dist` 目录下的 `Freehand-Beta-Setup-*.exe` 完成安装，然后从开始菜单打开 **Freehand**。
+双击 `desktop\src-tauri\target\release\bundle\nsis` 目录下的 `Freehand-Beta-Setup-*.exe` 完成安装，然后从开始菜单打开 **Freehand**。
 本地构建的安装包未签名，已包含命令行工具。如果只想试用，把最后一条 `npm run dist` 换成 `npm start` 即可，无需安装。
 
 #### macOS 和 Linux
@@ -137,12 +137,12 @@ npm run dist
 xattr -cr /Applications/Freehand.app
 ```
 
-也可以从源码构建（需要 Node 22.12 及以上，以及按[安装](#安装)装好的 `freehand`）：
+也可以从源码构建（需要 Node 22.12 及以上、Rust，以及按[安装](#安装)装好的 `freehand`）：
 
 ```bash
 git clone https://github.com/microsoft/FreeHand.git && cd FreeHand/desktop
 npm install
-npm run app        # 构建 desktop/dist/mac-arm64/Freehand.app；用 `npm start` 可以不构建直接运行
+npm start          # 直接从源码运行；`npm run dist` 会把安装包构建到 src-tauri/target/release/bundle/
 ```
 
 ## 理念

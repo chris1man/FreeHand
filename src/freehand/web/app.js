@@ -1547,7 +1547,7 @@ function showPictures(pictures, at) {
       else paint();
     };
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) stage.addEventListener(type, release);
-    // Browsers already offer an image menu. Electron leaves the right-click to the page.
+    // Browsers already offer an image menu. The desktop app leaves the right-click to the page.
     if (desktop) stage.addEventListener("contextmenu", async (event) => {
       if (!loaded || event.target !== img) return;
       event.preventDefault();

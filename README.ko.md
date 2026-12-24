@@ -118,7 +118,8 @@ freehand web              # the same sessions in a browser window
 #### Windows x64
 
 Windows 미리 보기 버전은 소스에서 빌드합니다. [Git for Windows](https://git-scm.com/download/win),
-[uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.12 이상을 설치하세요.
+[uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.12 이상, [Rust](https://rustup.rs/)(안정적인 MSVC
+툴체인과 Visual Studio C++ 빌드 도구)를 설치하세요.
 저장소 루트에서 PowerShell을 열고 다음 명령을 실행하세요.
 
 ```powershell
@@ -128,7 +129,7 @@ npm ci
 npm run dist
 ```
 
-`desktop\dist` 폴더의 `Freehand-Beta-Setup-*.exe`를 두 번 클릭해 설치한 뒤 시작 메뉴에서 **Freehand**를 여세요.
+`desktop\src-tauri\target\release\bundle\nsis` 폴더의 `Freehand-Beta-Setup-*.exe`를 두 번 클릭해 설치한 뒤 시작 메뉴에서 **Freehand**를 여세요.
 직접 빌드한 설치 파일은 서명되지 않았으며 CLI를 포함합니다. 설치하지 않고 사용해 보려면 마지막 명령인 `npm run dist` 대신 `npm start`를 실행하세요.
 
 #### macOS 및 Linux
@@ -141,13 +142,13 @@ npm run dist
 xattr -cr /Applications/Freehand.app
 ```
 
-또는 소스에서 직접 빌드할 수도 있습니다. Node 22.12 이상과 [설치](#설치)에서 설치한
+또는 소스에서 직접 빌드할 수도 있습니다. Node 22.12 이상, Rust, [설치](#설치)에서 설치한
 `freehand`가 필요합니다.
 
 ```bash
 git clone https://github.com/microsoft/FreeHand.git && cd FreeHand/desktop
 npm install
-npm run app        # builds desktop/dist/mac-arm64/Freehand.app; `npm start` runs it without building
+npm start          # 소스에서 앱 실행; `npm run dist`는 src-tauri/target/release/bundle/에 설치 파일을 빌드
 ```
 
 ## 핵심 아이디어
