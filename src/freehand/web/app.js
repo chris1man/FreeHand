@@ -3010,8 +3010,100 @@ function hint() {
       : `Enter sends for the next step · ${MOD}Enter queues · Esc stops`)
     : view.state && view.state.elsewhere ? `Working in another ${BRAND} window or terminal: followed here as it goes`
       : `Enter sends · ${MOD}Enter queues · Shift+Enter new line`;
-  $("hint").replaceChildren(el("span", "", left));
+  $("hint-text").textContent = left;
+  drawUsageChip();
 }
+
+// The session's spend beside the composer's keys: the amount and its tokens so far; a click opens the report.
+function costLabel(usage) {
+  if (!usage.cost_known) return "";
+  const amount = `$${Number(usage.cost || 0).toFixed(2)}`;
+  return usage.plan ? `≈${amount}` : amount;
+}
+
+function drawUsageChip() {
+  const button = $("hint-usage"), st = view.state, usage = st && st.usage;
+  const report = document.querySelector(".pop.usage-report");
+  if (!usage || (!usage.calls && !usage.input && !usage.output)) {
+    button.hidden = true;
+    if (report) closeMenus();
+    return;
+  }
+  const text = [costLabel(usage), `${tokens(usage.input + usage.output)} tokens`].filter(Boolean).join(" · ");
+  const title = window.freehandTranslate?.("Session usage") || "Session usage";
+  button.hidden = false;
+  button.textContent = text;
+  button.title = title;
+  button.setAttribute("aria-label", `${title}: ${text}`);
+  if (report) drawUsageReport(report);
+}
+
+// The full report for this session: cost, tokens and how much of the input came from the cache, the calls and
+// the room the conversation takes in the model's context. Local estimates, not a provider bill.
+function drawUsageReport(pop) {
+  const st = view.state, u = st && st.usage;
+  if (!u) return;
+  const num = (n) => Number(n || 0).toLocaleString("en-US");       // 12,345 whatever the system locale
+  const row = (label, value, cls = "") => {
+    const line = el("div", "usage-row" + (cls ? " " + cls : ""));
+    line.append(el("dt", "", label), el("dd", "", value));
+    return line;
+  };
+  const head = el("div", "usage-report-head");
+  const model = [st.model, st.reasoning_effort].filter(Boolean).join(" · ");
+  head.append(el("b", "", "Session usage"), el("span", "usage-model", model));
+  const rows = el("dl", "usage-rows");
+  const cost = !u.cost_known ? "Unknown" : u.plan ? `≈$${Number(u.cost).toFixed(2)} at API prices`
+    : `$${Number(u.cost).toFixed(2)}`;
+  rows.append(row("Cost", cost, "usage-cost"));
+  if (u.input || u.cached) {
+    const share = u.input ? Math.round(100 * u.cached / u.input) : 0;
+    rows.append(row("Input tokens", num(u.input)), row("Cached input", `${num(u.cached)} · ${share}%`, "sub"));
+    if (u.cache_write) rows.append(row("Cache write", num(u.cache_write), "sub"));
+  }
+  if (u.output) {
+    rows.append(row("Output tokens", num(u.output)));
+    if (u.reasoning) rows.append(row("Reasoning", num(u.reasoning), "sub"));
+  }
+  rows.append(row("Model calls", num(u.calls)));
+  if (u.tools || u.commands) {
+    rows.append(row("Tool calls", num(u.tools)));
+    if (u.commands) rows.append(row("Bash commands", num(u.commands), "sub"));
+  }
+  if (u.edits) rows.append(row("Context edits", num(u.edits)));
+  const window = st.context_window || 0;
+  if (window) {
+    const used = st.context_tokens || 0;
+    rows.append(row("Context", `${num(used)} / ${num(window)} · ${Math.round(100 * used / window)}%`));
+  }
+  const note = el("p", "usage-note", "Local session estimates, not a provider bill or remaining subscription quota.");
+  pop.replaceChildren(head, rows, note);
+}
+
+// The usage report opens above its chip, as the menus open from their controls.
+function usageReport(anchor) {
+  if (toggleMenuClosed(anchor)) return;
+  closeMenus();
+  view.menuFrom = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  const pop = el("div", "pop usage-report");
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", window.freehandTranslate?.("Session usage") || "Session usage");
+  pop.tabIndex = -1;
+  drawUsageReport(pop);
+  document.body.append(pop);
+  const box = anchor.getBoundingClientRect();
+  const left = Math.min(Math.max(box.right - pop.offsetWidth, 8), innerWidth - pop.offsetWidth - 8);
+  const below = box.bottom + 6 + pop.offsetHeight < innerHeight;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${below ? box.bottom + 6 : Math.max(box.top - pop.offsetHeight - 6, 8)}px`;
+  growFrom(pop, box, left, below);
+  watchMenu(pop, anchor);
+  setTimeout(() => { if (pop.isConnected) pop.focus({ preventScroll: true }); });
+  return pop;
+}
+
+$("hint-usage").addEventListener("click", () => usageReport($("hint-usage")));
 
 // The sidebar's quiet ring: two slowly warped glows behind the list, drawn by one full-panel WebGL shader. The CSS
 // wash in app.css shows while it warms up and whenever WebGL cannot run.

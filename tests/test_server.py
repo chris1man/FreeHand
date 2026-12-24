@@ -139,6 +139,12 @@ def test_a_session_is_created_run_and_read_back_through_the_api(tmp_path, client
     assert times == sorted(times) and times[0] > 1e9
     assert data["state"]["model"] == state["model"]
     assert data["state"]["title"] == "make a file" and data["state"]["model_calls"] == 2
+    # this session's own spend: the numbers the page's usage report is built from
+    usage = data["state"]["usage"]
+    assert (usage["input"], usage["cached"], usage["output"], usage["reasoning"], usage["calls"]) == \
+        (2001, 1800, 100, 40, 2)
+    assert {"input", "cached", "cache_write", "output", "reasoning", "cost", "cost_known", "plan", "calls", "tools",
+            "commands", "edits"} <= set(usage)
     status, state = client.request("/api/state")
     assert [s["id"] for s in state["sessions"]] == [sid]
     records = json.loads((session.sessions_dir() / sid / "messages.json").read_text())

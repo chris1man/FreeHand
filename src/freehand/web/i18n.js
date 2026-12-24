@@ -1205,6 +1205,23 @@
     "The model new conversations use, and how Freehand reaches it. Open conversations keep theirs.":
       "Модель для новых диалогов и способ подключения Freehand. Открытые диалоги сохраняют свои настройки.",
   });
+  // The session usage report beside the composer: its chip and its popup.
+  Object.assign(zh, {
+    "Session usage": "会话用量", "at API prices": "按 API 价格折算", "Unknown": "未知", "Cost": "费用",
+    "Input tokens": "输入 tokens", "Cached input": "缓存命中", "Cache write": "写入缓存",
+    "Output tokens": "输出 tokens", "Reasoning": "推理", "Model calls": "模型调用", "Tool calls": "工具调用",
+    "Bash commands": "Bash 命令", "Context edits": "上下文编辑",
+    "Local session estimates, not a provider bill or remaining subscription quota.":
+      "本地会话估算，并非服务商账单或剩余订阅额度。",
+  });
+  Object.assign(ru, {
+    "Session usage": "Использование сеанса", "at API prices": "по ценам API", "Unknown": "Неизвестно",
+    "Cost": "Стоимость", "Input tokens": "Входные токены", "Cached input": "Из кэша", "Cache write": "Запись в кэш",
+    "Output tokens": "Выходные токены", "Reasoning": "Рассуждения", "Model calls": "Вызовы модели",
+    "Tool calls": "Вызовы инструментов", "Bash commands": "Команды Bash", "Context edits": "Правки контекста",
+    "Local session estimates, not a provider bill or remaining subscription quota.":
+      "Локальная оценка сеанса, а не счёт провайдера или остаток лимита подписки.",
+  });
   const ruPatterns = [
   [new RegExp("^(?:The files could not be restored: )?Cannot restore files: nested Git repository at ([\\s\\S]+)\\. The checkpoint does not contain its files or history\\. No files were changed; checkpoints were kept\\. Restore other files individually or use Git for this repository\\.$", ""), "Невозможно восстановить файл: эта операция влияет на встроенный репозиторий Git «$1». Контрольная точка не создавала резервную копию файлов и истории репозитория. Никакие файлы не были изменены, а контрольные точки сохранены. Пожалуйста, восстановите другие файлы отдельно или используйте Git для обработки этого репозитория."],
   [new RegExp("^Read only \u00b7 (.+)$", ""), "Только для чтения · $1"],
