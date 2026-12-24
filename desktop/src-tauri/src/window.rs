@@ -70,8 +70,22 @@ pub fn zoom(app: &AppHandle, direction: i32) {
 
 pub fn message(app: &AppHandle, text: &str) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-    let _ = app.dialog().message(text).title(crate::package::PRODUCT_NAME).kind(MessageDialogKind::Info)
-        .blocking_show();
+    let dialog = app.dialog().message(text).title(crate::package::PRODUCT_NAME).kind(MessageDialogKind::Info);
+    let dialog = match main_window(app) { Some(window) => dialog.parent(&window), None => dialog };
+    let _ = dialog.blocking_show();
+}
+
+// A question whose answer is a choice: the dialog is owned by the main window so it opens in front of it.
+pub fn choice(app: &AppHandle, text: &str, primary: &str, secondary: &str) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+    let dialog = app
+        .dialog()
+        .message(text)
+        .title(crate::package::PRODUCT_NAME)
+        .kind(MessageDialogKind::Info)
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(primary.into(), secondary.into()));
+    let dialog = match main_window(app) { Some(window) => dialog.parent(&window), None => dialog };
+    dialog.blocking_show()
 }
 
 // Tauri wants windows created on the main thread; the launch, recovery and command paths run elsewhere.
@@ -388,8 +402,12 @@ async fn start_and_show(app: &AppHandle, bin: &std::path::Path) -> Result<(), St
 async fn choose_cli(app: &AppHandle) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     let handle = app.clone();
+    let parent = main_window(app);
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        handle.dialog().file().set_title("Choose the freehand executable").blocking_pick_file()
+        let dialog = parent.as_ref().map_or_else(|| handle.dialog().file(), |window| {
+            handle.dialog().file().set_parent(window)
+        });
+        dialog.set_title("Choose the freehand executable").blocking_pick_file()
     })
     .await
     .ok()

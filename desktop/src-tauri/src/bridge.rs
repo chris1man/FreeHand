@@ -15,8 +15,14 @@ const DROP_LIMIT: u64 = 21_000_000; // above the 20 MB image limit; larger files
 
 pub async fn choose_folder(app: AppHandle) -> Option<String> {
     let handle = app.clone();
+    // The dialog belongs to the main window: without a parent Windows may open it behind the window, where it is
+    // not seen at all.
+    let parent = crate::window::main_window(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        handle.dialog().file().blocking_pick_folder()
+        let dialog = parent.as_ref().map_or_else(|| handle.dialog().file(), |window| {
+            handle.dialog().file().set_parent(window)
+        });
+        dialog.blocking_pick_folder()
     })
     .await
     .ok()
@@ -130,8 +136,12 @@ pub async fn save_as(app: AppHandle, name: String) -> Option<String> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("");
     let base = if base.is_empty() { "artifact".to_owned() } else { base.to_owned() };
     let handle = app.clone();
+    let parent = crate::window::main_window(&app);
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        handle.dialog().file().set_file_name(base).blocking_save_file()
+        let dialog = parent.as_ref().map_or_else(|| handle.dialog().file(), |window| {
+            handle.dialog().file().set_parent(window)
+        });
+        dialog.set_file_name(base).blocking_save_file()
     })
     .await
     .ok()

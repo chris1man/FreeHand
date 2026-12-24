@@ -80,6 +80,15 @@ def test_the_desktop_ui_carries_the_freehandt_brand():
     assert ">Ft</text>" in mark and "#0B0B0C" in mark
 
 
+def test_native_dialogs_are_owned_by_the_main_window():
+    bridge = desktop_source("bridge.rs")
+    window = desktop_source("window.rs")
+    # a parentless dialog can open behind the window, where the person never sees it
+    assert bridge.count(".set_parent(window)") == 2                    # the folder picker and Save as
+    assert "dialog.parent(&window)" in window                          # message and choice dialogs
+    assert ".set_parent(window)" in window                             # the CLI chooser
+
+
 def test_a_minimized_window_tells_the_page_so_the_sidebar_ring_rests():
     window = desktop_source("window.rs")
     page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")

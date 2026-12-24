@@ -4,7 +4,6 @@
 use semver::Version;
 use serde_json::{json, Value};
 use std::time::Duration;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 pub const RELEASES: &str = "https://github.com/microsoft/FreeHand/releases";
@@ -166,13 +165,8 @@ fn manual(app: &tauri::AppHandle, release: &Value, url: Option<String>, reason: 
         }
     );
     let primary = if url.is_some() { "Open installer download" } else { "Open release page" };
-    let go = app
-        .dialog()
-        .message(format!("{} {version} is available\n\n{detail}", crate::package::PRODUCT_NAME))
-        .title(crate::package::PRODUCT_NAME)
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(primary.into(), "Later".into()))
-        .blocking_show();
+    let go = crate::window::choice(app, &format!("{} {version} is available\n\n{detail}", crate::package::PRODUCT_NAME),
+        primary, "Later");
     if !go {
         return json!({ "message": "Update postponed." });
     }
