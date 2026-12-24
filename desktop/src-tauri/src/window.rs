@@ -156,6 +156,32 @@ fn create_main(app: &AppHandle, address: &str) -> Result<WebviewWindow, String> 
     Ok(window)
 }
 
+// A minimized window is still a visible page in WebView2: the compositor keeps its 60 Hz frames and the sidebar
+// ring keeps animating. Hiding the webview itself makes the page hidden (document.hidden), as in Electron; the
+// freehand-window-visibility event tells the page the same thing for the moments the two disagree.
+fn sync_minimized(app: &AppHandle, window: &WebviewWindow) {
+    let minimized = window.is_minimized().unwrap_or(false);
+    let shell = app.state::<Shell>();
+    if shell.minimized.swap(minimized, Ordering::SeqCst) != minimized {
+        let script = format!(
+            "window.dispatchEvent(new CustomEvent('freehand-window-visibility', {{ detail: {} }}));",
+            !minimized
+        );
+        let webview = app.get_webview("main");
+        if minimized {
+            view::eval_fire(window, &script);
+            if let Some(webview) = webview {
+                let _ = webview.hide();
+            }
+        } else {
+            if let Some(webview) = webview {
+                let _ = webview.show();
+            }
+            view::eval_fire(window, &script);
+        }
+    }
+}
+
 fn report_maximized(app: &AppHandle, window: &WebviewWindow) {
     let maximized = window.is_maximized().unwrap_or(false);
     app.state::<Shell>().maximized.store(maximized, Ordering::SeqCst);
@@ -168,6 +194,8 @@ fn loaded(app: &AppHandle, window: &WebviewWindow) {
         let _ = window.show();
     }
     report_maximized(app, window);
+    shell.minimized.store(false, Ordering::SeqCst);         // a freshly loaded page starts shown
+    sync_minimized(app, window);
     if shell.service_stale.load(Ordering::SeqCst) {
         show_service_update(app);
     }
@@ -178,6 +206,7 @@ fn loaded(app: &AppHandle, window: &WebviewWindow) {
 
 fn on_window_event(app: &AppHandle, window: &WebviewWindow, event: &tauri::WindowEvent) {
     let shell = app.state::<Shell>();
+    sync_minimized(app, window);
     match event {
         tauri::WindowEvent::CloseRequested { .. } => {
             if !shell.smoke && !window.is_fullscreen().unwrap_or(false) {

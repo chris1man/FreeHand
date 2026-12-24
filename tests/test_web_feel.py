@@ -73,6 +73,15 @@ def test_the_sidebar_ring_runs_while_content_moves_and_rests_with_reduced_motion
     page.eval(f"window.__sideRing = {canvas}.toDataURL()")
     page.eval("new Promise((done) => setTimeout(done, 150))")
     assert page.eval(f"{canvas}.toDataURL() === window.__sideRing")
+    # A minimized desktop window is not a hidden page in WebView2: the shell says so and the ring rests too.
+    page.call("Emulation.setEmulatedMedia", MOTION)
+    page.eval("window.dispatchEvent(new CustomEvent('freehand-window-visibility', { detail: false }))")
+    page.eval("new Promise((done) => setTimeout(done, 120))")
+    page.eval(f"window.__sideRing = {canvas}.toDataURL()")
+    page.eval("new Promise((done) => setTimeout(done, 150))")
+    assert page.eval(f"{canvas}.toDataURL() === window.__sideRing")
+    page.eval("window.dispatchEvent(new CustomEvent('freehand-window-visibility', { detail: true }))")
+    page.wait_for(f"{canvas}.toDataURL() !== window.__sideRing", timeout=3)
 
 
 def test_reduced_motion_leaves_everything_still(page, tmp_path):

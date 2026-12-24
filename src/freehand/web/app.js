@@ -84,6 +84,11 @@ const activityGlyph = () => {
   return svg;
 };
 const desktop = window.freehandDesktop || null;
+// A minimized desktop window is not a hidden page in WebView2: the shell's init script sends
+// freehand-window-visibility, and the page treats that as hidden too (the sidebar ring rests, polling stops).
+let shellHidden = false;
+window.addEventListener("freehand-window-visibility", (event) => { shellHidden = event.detail === false; });
+const pageHidden = () => document.hidden || shellHidden;
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 const view = {
   cwd: undefined, overview: null, session: null, state: null, stream: null, text: null, tool: null,
@@ -1110,7 +1115,7 @@ function transportNotice(ev) {
 // stays in sight (the answer, a note under it) glides up to where it now is. Positions are taken before the change
 // and after it, and each is moved from the old to the new (the FLIP way).
 function settle(change) {
-  if (view.replaying || document.hidden || calm()) {
+  if (view.replaying || pageHidden() || calm()) {
     change();
     return;
   }
@@ -2067,7 +2072,7 @@ function showEvent(ev) {
 // A turn ended in session *id*: while the person is elsewhere the Dock (or taskbar) says so, and with notifications
 // on, the system does; a click on it brings the window up on that session.
 function ended(id, title, body) {
-  const away = document.hidden || !document.hasFocus();
+  const away = pageHidden() || !document.hasFocus();
   if (away && desktop && desktop.attention) desktop.attention();
   if (view.notify !== "system") return;
   if (!away) {                                        // in sight: only one the person is not looking at is said
@@ -3127,6 +3132,9 @@ function initSideRing() {
   let program = null, buffer = null, uniforms = null, raf = 0, last = null;
   let time = 0, targetX = .5, targetY = .5, smoothX = .5, smoothY = .5;
   let onScreen = true;
+  // The desktop shell's window is on screen too: a minimized WebView2 page is not marked hidden, so the shell's
+  // freehand-window-visibility makes pageHidden() true and the ring rests in the background.
+  const shown = () => !pageHidden() && onScreen;
 
   function stop() {
     if (raf) cancelAnimationFrame(raf);
@@ -3167,7 +3175,7 @@ function initSideRing() {
 
   function drawFrame(now) {
     raf = 0;
-    if (!program || document.hidden || !onScreen) return;
+    if (!program || !shown()) return;
     if (!reduced.matches) raf = requestAnimationFrame(drawFrame);
     if (last !== null && now - last < 1000 / 60 - 1) return;
     const dt = last === null ? 0 : Math.min((now - last) / 1000, .05);
@@ -3183,7 +3191,7 @@ function initSideRing() {
   }
 
   function wake() {
-    if (!program || document.hidden || !onScreen) return;
+    if (!program || !shown()) return;
     refreshColors();
     if (reduced.matches) {
       stop();
@@ -3194,7 +3202,7 @@ function initSideRing() {
   function resize() {
     stop();
     last = null;
-    if (!program || document.hidden || !onScreen) return;
+    if (!program || !shown()) return;
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     const scale = Math.min(1, Math.sqrt(420000 / (w * h)));
@@ -3245,6 +3253,7 @@ function initSideRing() {
   scheme.addEventListener("change", wake);
   reduced.addEventListener("change", resize);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else resize(); });
+  window.addEventListener("freehand-window-visibility", () => { if (pageHidden()) stop(); else resize(); });
   window.addEventListener("pointermove", movePointer, { passive: true });
   window.addEventListener("pointerdown", movePointer, { passive: true });
   window.addEventListener("pointerup", leavePointer, { passive: true });
@@ -3344,7 +3353,7 @@ function unmarkSeen(id, at) {
 // A manual reminder, unlike a completion in the background, survives redraws of the open session.
 // Opening it again or marking it reviewed replaces this sentinel with a timestamp via markSeen.
 const MANUAL_UNREAD = -1;
-const readingSession = (id) => id === view.session && !document.hidden && seen[id] !== MANUAL_UNREAD;
+const readingSession = (id) => id === view.session && !pageHidden() && seen[id] !== MANUAL_UNREAD;
 const unreadRow = (s) => !s.busy && s.id in seen && !readingSession(s.id)
   && (seen[s.id] === MANUAL_UNREAD || s.updated > seen[s.id] + 1);
 
@@ -7306,8 +7315,8 @@ window.addEventListener("hashchange", () => {
   let last = Date.now();
   setInterval(() => {
     const working = sessionGroups(view.overview).some((p) => p.sessions.some((s) => s.busy));
-    if (document.hidden && !working) return;
-    if (!document.hidden && ($("sessions").contains(document.activeElement) || document.querySelector(".pop"))) return;
+    if (pageHidden() && !working) return;
+    if (!pageHidden() && ($("sessions").contains(document.activeElement) || document.querySelector(".pop"))) return;
     if (!working && Date.now() - last < 20000) return;
     last = Date.now();
     // Poll the overview, not every page the user has already scrolled through.

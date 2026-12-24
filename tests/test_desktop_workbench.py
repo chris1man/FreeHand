@@ -67,6 +67,16 @@ def test_windows_draws_its_own_title_bar_inside_the_page():
     assert 'desktop.other :is(.brand, #head, #drawer > header) { -webkit-app-region: drag; }' in css
 
 
+def test_a_minimized_window_tells_the_page_so_the_sidebar_ring_rests():
+    window = desktop_source("window.rs")
+    page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
+    assert "freehand-window-visibility" in window and "freehand-window-visibility" in page
+    assert "window.is_minimized()" in window and "sync_minimized(app, window);" in window
+    # WebView2 does not mark a minimized window's page hidden, so the page treats the shell's signal as hidden
+    assert "const pageHidden = () => document.hidden || shellHidden;" in page
+    assert "!pageHidden() && onScreen" in page and "pageHidden() && !working" in page
+
+
 def test_russian_is_a_full_optional_ui_language():
     i18n = (ROOT / "src/freehand/web/i18n.js").read_text(encoding="utf-8")
     workbench = (ROOT / "src/freehand/web/workbench.js").read_text(encoding="utf-8")
