@@ -42,10 +42,14 @@ def test_signature_and_original_spectrum_match_in_both_themes_and_readme():
             assert wordmark.get("stroke-linejoin") == "round"
         paths.append((mark, logo_paths[10].get("d"), logo.get("viewBox")))
     assert paths[0] == paths[1]
+    # The favicon is the plain F mark the app shows (test_local_style_has_no_splash_and_a_plain_f_icon), not the
+    # sign-in artwork above.
     icon = svg("src/freehand/web/favicon.svg")
-    assert colors(icon) == PALETTE
-    assert icon.find(NS + "path").get("fill") == "#FFFFFF"
-    assert all(rect.get("rx") == "115.2" for rect in icon.findall(NS + "rect"))
+    assert icon.get("viewBox") == "0 0 512 512"
+    (plate,) = icon.findall(NS + "rect")
+    assert plate.get("fill") == "#0B0B0C" and plate.get("rx") == "104"
+    mark = icon.find(NS + "text")
+    assert mark.text == "F" and mark.get("fill") == "#ffffff"
 
 
 def test_desktop_rasters_are_current_and_have_the_expected_canvas():
