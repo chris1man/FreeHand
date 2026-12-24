@@ -3490,6 +3490,7 @@ function projectHead(p, open, browse = false) {
       ["Project details", () => window.freehandWorkbench?.openProject(p.path)]]),
     ["Copy its path", () => copy(p.path, "path copied")],
     ...(p.archived ? [[`Archived sessions (${p.archived})…`, () => showArchived(p)]] : []),
+    ...projectMoves(head),
     "-", ["Remove from the sidebar", () => removeProject(p)],
   ]));
   tools.querySelector("button").dataset.menu = `project:${p.path}`;
@@ -3509,7 +3510,10 @@ function projectHead(p, open, browse = false) {
     keep("folded", [...view.folded]);
     drawSessions();
   };
-  head.addEventListener("click", fold);
+  head.addEventListener("click", () => {
+    if (head.dataset.dragged) { delete head.dataset.dragged; return; }   // the click that ends a drag
+    fold();
+  });
   head.addEventListener("contextmenu", (event) => {
     event.preventDefault();
     closeMenus();
@@ -3519,6 +3523,94 @@ function projectHead(p, open, browse = false) {
     if ((event.key === "Enter" || event.key === " ") && event.target === head) { event.preventDefault(); fold(); }
   });
   return head;
+}
+
+// The sidebar's projects in the person's own order: dragging a project's head (or Move up / Move down in its
+// menu) puts them in one, and from then on a project that gets a new conversation stays where it was put.
+let draggingProject = null;
+
+function projectMoves(head) {
+  const box = head.parentElement;
+  if (!box?.classList.contains("proj") || box.parentElement?.id !== "project-list") return [];
+  const siblings = [...box.parentElement.children].filter((c) => c.classList.contains("proj"));
+  const at = siblings.indexOf(box), items = [];
+  if (at > 0) items.push(["Move up", () => moveProject(box, siblings[at - 1], false)]);
+  if (at >= 0 && at < siblings.length - 1) items.push(["Move down", () => moveProject(box, siblings[at + 1], true)]);
+  return items;
+}
+
+function moveProject(box, other, after) {
+  box.parentElement.insertBefore(box, after ? other.nextSibling : other);
+  void saveProjectOrder(box.parentElement);
+}
+
+// The whole list of project folders with the ones shown in the sidebar replaced by where they were just put: a
+// project not shown right now (beyond the recent few) keeps its place in the list.
+function projectOrderFrom(list) {
+  const placed = [...list.children].filter((c) => c.classList.contains("proj")).map((c) => c.dataset.path);
+  const shown = new Set(placed), rest = placed.slice();
+  const order = (view.overview?.projects || []).map((p) => (shown.has(p.path) ? rest.shift() : p.path));
+  return [...order, ...rest];
+}
+
+async function saveProjectOrder(list) {
+  const order = projectOrderFrom(list);
+  const projects = view.overview?.projects || [];
+  const byPath = new Map(projects.map((p) => [p.path, p]));
+  if (view.overview) {
+    view.overview.projects = [...order.map((path) => byPath.get(path)).filter(Boolean),
+      ...projects.filter((p) => !order.includes(p.path))];
+  }
+  try { await api("/api/projects", { order }); }
+  catch (error) {
+    toast(error.message || "The project order could not be saved.");
+    loadOverview(undefined, undefined, false).catch(() => {});
+  }
+}
+
+// Dragging a project's head moves the whole project, its conversations with it, among the sidebar's projects.
+function projectDrag(list, box, head) {
+  head.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.pointerType === "touch" || event.target.closest("button") || draggingProject) return;
+    const from = { x: event.clientX, y: event.clientY };
+    let moved = false;
+    draggingProject = { box, pending: false };
+    const place = (e) => {
+      const others = [...list.children].filter((c) => c.classList.contains("proj") && c !== box);
+      const at = others.findIndex((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
+      if (at >= 0) {
+        if (box.nextElementSibling !== others[at]) list.insertBefore(box, others[at]);
+      } else {
+        const last = others[others.length - 1];
+        if (last && box.previousElementSibling !== last) list.insertBefore(box, last.nextSibling);
+      }
+    };
+    const move = (e) => {
+      if (!moved) {
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+        moved = true;
+        box.classList.add("dragging");
+        document.documentElement.classList.add("project-dragging");
+      }
+      e.preventDefault();
+      place(e);
+    };
+    const finish = () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+      const dragged = draggingProject;
+      draggingProject = null;
+      if (!moved) return;
+      box.classList.remove("dragging");
+      document.documentElement.classList.remove("project-dragging");
+      head.dataset.dragged = "1";                     // the click that ends a drag must not fold the project
+      void saveProjectOrder(list).then(() => { if (dragged?.pending) drawSessions(); });
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+  });
 }
 
 // Keep the selected item in a short list without expanding every row before it.
@@ -3639,6 +3731,7 @@ function drawSidebarPage(page) {
 }
 
 function drawSessions() {
+  if (draggingProject) { draggingProject.pending = true; return; }   // a redraw mid-drag would take the project away
   const active = document.activeElement, root = $("sessions"), scroll = root.scrollTop;
   const focused = root.contains(active) ? active.closest?.(".row") : null;
   const menu = focused?.querySelector("[data-menu]")?.dataset.menu;
@@ -3711,7 +3804,10 @@ function drawSessionLists() {
   for (const p of shown) {
     const open = !view.folded.has(p.path);
     const box = el("section", "proj" + (open ? " open" : "") + (p.path === view.cwd ? " here" : ""));
-    box.append(projectHead(p, open));
+    box.dataset.path = p.path;
+    const head = projectHead(p, open);
+    box.append(head);
+    projectDrag(list, box, head);
     if (open) appendSessions(box, p);
     list.append(box);
   }

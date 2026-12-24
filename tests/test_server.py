@@ -738,6 +738,50 @@ def test_the_sidebar_lists_projects_with_their_sessions_and_one_is_added_and_tak
     assert there in [path for path, _ in listed()]
 
 
+
+def test_projects_keep_the_person_s_own_order_and_new_ones_follow_it(tmp_path, client):
+    folders = {name: tmp_path / name for name in ("alpha", "beta", "gamma")}
+    for folder in folders.values():
+        folder.mkdir()
+        session.set_trust(folder, True)
+    path = {name: str(folder.resolve()) for name, folder in folders.items()}
+    srv = FakeResponses([[say("one")], [say("two")], [say("three")]])
+    try:
+        session.save_setting("api_base", srv.url)
+        for name in folders:
+            sid = client.request("/api/sessions", {"cwd": path[name]})[1]["id"]
+            client.request(f"/api/sessions/{sid}/message", {"text": "hello"})
+            wait_until(lambda: client.request(f"/api/sessions/{sid}")[1]["history"][-1:]
+                       and not client.request(f"/api/sessions/{sid}")[1]["state"]["busy"], what="the turn to end")
+    finally:
+        srv.close()
+
+    def listed():
+        return [p["name"] for p in client.request("/api/state?no_project=1")[1]["projects"]]
+
+    assert listed() == ["gamma", "beta", "alpha"]               # without an order: the latest activity at the top
+    order = [path["beta"], path["alpha"], path["gamma"]]
+    assert client.request("/api/projects", {"order": order}) == (200, {"order": order})
+    assert listed() == ["beta", "alpha", "gamma"]               # the person's order, not the latest activity
+    pages = client.request("/api/sidebar?kind=projects&no_project=1")[1]["rows"]
+    assert [row["name"] for row in pages] == ["beta", "alpha", "gamma"]
+
+    client.request("/api/sessions", {"cwd": path["gamma"]})     # new work there: the project stays where it was put
+    assert listed() == ["beta", "alpha", "gamma"]
+
+    delta = tmp_path / "delta"
+    delta.mkdir()
+    assert client.request("/api/projects", {"path": str(delta.resolve())})[0] == 200
+    assert listed() == ["beta", "alpha", "gamma", "delta"]      # new folders come after the ordered ones
+    assert client.request("/api/projects", {"path": path["alpha"], "remove": True})[0] == 200
+    assert listed() == ["beta", "gamma", "delta"]
+    client.request("/api/projects", {"path": path["alpha"]})    # off the list took it out of the order: it follows
+    assert listed()[:2] == ["beta", "gamma"] and set(listed()[2:]) == {"alpha", "delta"}
+
+    for bad in ("beta", [1], [""], {"path": "x"}):
+        assert client.request("/api/projects", {"order": bad})[0] == 400
+    assert listed()[:2] == ["beta", "gamma"]                    # a refused order changes nothing
+
 def test_shift_enter_in_a_list_starts_the_next_item(tmp_path):
     """The composer's list continuation, run as it ships (node is not a dependency; skipped without it)."""
     import shutil

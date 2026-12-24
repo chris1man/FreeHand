@@ -360,6 +360,12 @@ class Hub:
         hidden = set(saved.get("hidden") or []) - {str(cwd)}
         every = set(every)
         shown = [p for p in list(rows) + fresh if p not in hidden]
+        # The person's own order, when they dragged projects into one: those come in that order, and folders new
+        # to it (a project just started or added by hand) follow them in the sidebar's own order.
+        order = saved.get("order") or []
+        if order:
+            rank = {p: i for i, p in enumerate(order)}
+            shown = sorted(shown, key=lambda p: rank.get(p, len(rank)))
         # two folders of one name (~/a/proj, ~/b/proj) read as two "proj": the one above tells them apart
         names = [Path(p).name or p for p in shown]
         twice = {n for n in names if names.count(n) > 1}
@@ -435,9 +441,20 @@ class Hub:
         saved = session.load_settings().get("web_projects") or {}
         added = [p for p in saved.get("added") or [] if p != path]
         hidden = [p for p in saved.get("hidden") or [] if p != path]
+        order = [p for p in saved.get("order") or [] if p != path]
         session.save_setting("web_projects", {"added": added + [path] if listed else added,
-                                              "hidden": hidden if listed else hidden + [path]})
+                                              "hidden": hidden if listed else hidden + [path], "order": order})
         return path
+
+    def order_projects(self, raw: Any) -> list[str]:
+        """The person's own order for the sidebar's projects. Folders in it come in that order; folders not in it
+        yet (new, or added by hand) follow them in the sidebar's own order until they are placed too."""
+        if not isinstance(raw, list) or not all(isinstance(p, str) and p for p in raw) or len(raw) > 10_000:
+            raise ApiError(400, "Expected a list of project folders.")
+        saved = dict(session.load_settings().get("web_projects") or {})
+        saved["order"] = list(dict.fromkeys(raw))
+        session.save_setting("web_projects", saved)
+        return saved["order"]
 
     def found_projects(self, q: str, cwd: Path | None) -> list[dict[str, Any]]:
         """The sidebar's projects whose folder name has *q* in it, for the search to offer them."""
@@ -1212,6 +1229,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "sessions"]:
             return {"id": hub.create(hub.location(data), data.get("worktree")).dir.name}
         if parts == ["api", "projects"]:
+            if "order" in data:
+                return {"order": hub.order_projects(data.get("order"))}
             return {"path": hub.list_project(data.get("path"), not data.get("remove"))}
         if parts == ["api", "settings"]:
             key, value = str(data.get("key")), data.get("value")

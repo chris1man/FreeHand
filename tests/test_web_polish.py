@@ -601,6 +601,51 @@ def test_a_project_shows_a_closed_folder_when_folded_and_an_open_one_when_open(p
     assert page.eval(marks)[0] == ["app", opened]
 
 
+
+def test_projects_are_put_in_the_person_s_own_order_by_dragging_or_the_menu(page):
+    page.eval("""(() => {
+      view.overview.projects = ["alpha", "beta", "gamma"].map((name) => ({ path: `/work/${name}`, name,
+        sessions: [], count: 0, missing: false, archived: 0 }));
+      view.cwd = null;
+      window.orderPosts = []; window.plainApi = api;
+      api = async (path, body) => {
+        if (path === "/api/projects" && body?.order) { orderPosts.push(body.order); return { order: body.order }; }
+        return plainApi(path, body);
+      };
+      drawSessions();
+    })()""")
+    names = "[...document.querySelectorAll('#project-list .proj-head .name')].map(n => n.textContent)"
+    assert page.eval(names) == ["alpha", "beta", "gamma"]
+    # drag gamma's head above alpha: the whole project goes there, conversations and all
+    start = page.eval("(() => { const r = document.querySelectorAll('#project-list .proj-head')[2]"
+                      ".getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()")
+    top = page.eval("document.querySelectorAll('#project-list .proj-head')[0].getBoundingClientRect().top + 4")
+    page.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": start[0], "y": start[1]})
+    page.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": start[0], "y": start[1],
+                                           "button": "left", "clickCount": 1})
+    page.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": start[0], "y": start[1] - 12})
+    page.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": start[0], "y": top})
+    page.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": start[0], "y": top,
+                                           "button": "left", "clickCount": 1})
+    page.wait_for("orderPosts.length === 1")
+    assert page.eval(names) == ["gamma", "alpha", "beta"]
+    assert page.eval("orderPosts[0]") == ["/work/gamma", "/work/alpha", "/work/beta"]
+    assert page.eval("document.querySelectorAll('#project-list .proj.dragging').length") == 0
+    assert page.eval("view.folded.size") == 0                          # a drag does not fold the project it moved
+    # the same order from the project's menu: Move down on gamma, then Move up on beta
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Move down').click()")
+    page.wait_for("orderPosts.length === 2")
+    assert page.eval(names) == ["alpha", "gamma", "beta"]
+    assert page.eval("orderPosts[1]") == ["/work/alpha", "/work/gamma", "/work/beta"]
+    page.eval("document.querySelectorAll('#project-list .proj-head [data-menu]')[2].click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Move up').click()")
+    page.wait_for("orderPosts.length === 3")
+    assert page.eval(names) == ["alpha", "beta", "gamma"]
+    assert page.eval("orderPosts[2]") == ["/work/alpha", "/work/beta", "/work/gamma"]
+
 def test_a_menu_opened_while_the_new_session_page_is_drawn_again_stays_open(page):
     # A project chosen draws the page at once and again when it has loaded; a menu opened in between stays open.
     page.eval("pickModelAndEffort()")
