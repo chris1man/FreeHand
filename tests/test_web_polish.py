@@ -591,11 +591,10 @@ def test_a_project_shows_a_closed_folder_when_folded_and_an_open_one_when_open(p
       drawSessions();
     })()""")
     marks = "[...document.querySelectorAll('#project-list .proj-head')].map(h => " \
-            "[h.querySelector('.name').textContent, h.firstElementChild.querySelector('path').getAttribute('d')])"
+            "[h.querySelector('.name').textContent, h.querySelector('.fold-mark path').getAttribute('d')])"
     opened, closed = page.eval("[ICONS.folderOpen, ICONS.folder]")
     assert page.eval(marks) == [["app", opened], ["site", closed]]
-    assert page.eval("document.querySelector('#project-list .proj-head').firstElementChild"
-                     ".classList.contains('fold-mark')")
+    assert page.eval("Boolean(document.querySelector('#project-list .proj-head .fold-mark'))")
     ui.click(page, "#project-list .proj-head")                  # folding it closes the folder
     assert page.eval(marks) == [["app", closed], ["site", closed]]
     ui.click(page, "#project-list .proj-head")

@@ -258,13 +258,18 @@
     [/^(\d+) files? changed$/, "$1 个文件有改动"], [/^(\d+) files?$/, "$1 个文件"],
     [/^(\d+) sessions?$/, "$1 个会话"], [/^(\d+)m$/, "$1 分钟"], [/^(\d+)h$/, "$1 小时"],
   ];
-  const translate = (source) => {
+  // The dictionary of the active language for a page's own (English) words, whatever the language is: update()
+  // uses it to recognise a translation it wrote earlier.
+  const lookup = (source) => {
     const key = source.trim();
     const dict = language === "ru" ? ru : zh;
     if (dict[key]) return dict[key];
     for (const [re, to] of (language === "ru" ? ruPatterns : patterns)) if (re.test(key)) return key.replace(re, to);
     return null;
   };
+  // What the page's scripts ask for: the words of the active language, or nothing in English so that callers
+  // fall back to their own English text (an English page must never show a translation).
+  const translate = (source) => (language === "en" ? null : lookup(source));
   Object.assign(zh, { "No conversations yet": "还没有会话", "No sessions yet": "还没有会话", "High": "高",
     "Medium": "中", "Low": "低", "Minimal": "最低", "Max": "最高", "Extra high": "极高" });
   // What a walk through every page in Chinese still found in English: page bodies, tooltips, the pickers.
@@ -1284,8 +1289,8 @@
         const node = walker.currentNode;
         if (node.parentElement?.closest(excluded)) continue;
         let source = originals.get(node) || node.nodeValue;
-        if (node.nodeValue !== source && node.nodeValue !== translate(source)) source = node.nodeValue;
-        const translated = translate(source);
+        if (node.nodeValue !== source && node.nodeValue !== lookup(source)) source = node.nodeValue;
+        const translated = lookup(source);
         if (!translated) continue;
         originals.set(node, source);
         const value = language === "en" ? source : translated;
@@ -1298,9 +1303,9 @@
           const now = node.getAttribute(key);
           let original = node.getAttribute(originalKey) || now;
           // set anew by the page since (a tooltip that says what is current): that is the original now
-          if (now !== null && now !== original && now !== translate(original)) original = now;
+          if (now !== null && now !== original && now !== lookup(original)) original = now;
           // a tooltip with a key in it ("Hide the sidebar (⌘B)") is found by pattern, as text is
-          const to = original === null ? null : translate(original);
+          const to = original === null ? null : lookup(original);
           if (!to) { if (node.hasAttribute(originalKey)) node.removeAttribute(originalKey); continue; }
           node.setAttribute(originalKey, original);
           node.setAttribute(key, language === "en" ? original : to);
