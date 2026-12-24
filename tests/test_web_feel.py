@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import browser_ui as ui
 import test_web_timeline as timeline
 from freehand import session as sessions
@@ -59,6 +61,8 @@ def test_a_menu_grows_from_its_control_and_a_dialog_comes_forward(page, tmp_path
 
 def test_the_sidebar_ring_runs_while_content_moves_and_rests_with_reduced_motion(page):
     page.call("Emulation.setEmulatedMedia", MOTION)
+    if not page.eval("Boolean(document.createElement('canvas').getContext('webgl'))"):
+        pytest.skip("This browser has no WebGL: the sidebar ring keeps its CSS fallback")
     canvas = "document.querySelector('#side .side-field canvas')"
     page.wait_for(f"!{canvas}.hidden", timeout=5)
     assert page.eval(f"{canvas}.width > 0 && {canvas}.height > 0")
