@@ -3379,7 +3379,8 @@ async function loadOverview(cwd, current = () => true, refreshSidebar = true) {
     // A changed overview (for example, a turn from a second window) invalidates the open list, not every tick.
     const { kind, group } = view.sidebar;
     const summary = (o) => kind === "projects"
-      ? [o.projects_total, o.projects.map((p) => [p.path, p.count, p.archived, p.missing])]
+      ? [o.projects_total, o.archived_projects_total,
+         o.projects.map((p) => [p.path, p.count, p.archived, p.missing, p.project_archived])]
       : sessionGroups(o).find((p) => p.path === group.path);
     refreshSidebar = JSON.stringify(summary(view.overview)) !== JSON.stringify(summary(data));
   }
@@ -3582,6 +3583,8 @@ function projectHead(p, open, browse = false) {
       ["Project details", () => window.freehandWorkbench?.openProject(p.path)]]),
     ["Copy its path", () => copy(p.path, "path copied")],
     ...(p.archived ? [[`Archived sessions (${p.archived})…`, () => showArchived(p)]] : []),
+    ...(p.project_archived ? [["Unarchive project", () => archiveProject(p, false)]]
+      : [["Archive project", () => archiveProject(p, true)]]),
     ...projectMoves(head),
     "-", ["Remove from the sidebar", () => removeProject(p)],
   ]));
@@ -3806,7 +3809,8 @@ function drawSidebarPage(page) {
   list.replaceChildren();
   let previous;
   for (const item of rows) {
-    const period = kind === "projects" ? "Recently active" : sidebarPeriod(item, today);
+    const period = kind === "projects" ? (item.project_archived ? "Archived" : "Recently active")
+      : sidebarPeriod(item, today);
     if (period !== previous) list.append(el("div", "period", period));
     previous = period;
     list.append(kind === "projects" ? projectHead(item, item.path === view.cwd, true)
@@ -3911,7 +3915,9 @@ function drawSessionLists() {
     chip.title = short(here.path);
   }
   if (!projects.length) list.append(el("div", "none", "No projects yet"));
-  if ((view.overview?.projects_total ?? projects.length) > shown.length) list.append(viewAll("projects"));
+  if ((view.overview?.projects_total ?? projects.length) > shown.length || view.overview?.archived_projects_total) {
+    list.append(viewAll("projects"));                   // also the way to the archive, to bring a project back
+  }
   drawActivity();
   drawTitle();
   markStuck();
@@ -7264,6 +7270,14 @@ const addProject = guard(async (folder) => {
                     { action: "Add" }));
   if (!picked) return;
   await openFolder((await api("/api/projects", { path: picked })).path);
+});
+// A project in the archive leaves the sidebar's main list; All projects lists it again to be brought back. Its
+// folder, conversations and pins are untouched.
+const archiveProject = guard(async (p, archived = true) => {
+  await api("/api/projects", { path: p.path, archive: archived });
+  if (archived && p.path === view.cwd) await openFolder(null);
+  else await loadOverview();
+  toast(archived ? "project archived" : "project restored");
 });
 const removeProject = guard(async (p) => {
   await api("/api/projects", { path: p.path, remove: true });

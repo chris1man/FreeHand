@@ -711,6 +711,44 @@ def test_the_composer_shows_this_session_s_spend_and_opens_its_report(page):
         == ["费用", "输入 tokens", "缓存命中", "输出 tokens", "模型调用", "上下文"]
     page.eval("closeMenus(); freehandLanguage('en')")
 
+
+def test_a_project_can_be_archived_from_its_menu_and_restored_from_all_projects(page):
+    page.eval("""(() => {
+      view.overview.projects = [{path: '/work/alpha', name: 'alpha', sessions: [], count: 0, missing: false,
+        archived: 0, project_archived: false}];
+      view.cwd = null;
+      window.archivePosts = []; window.plainApi = api;
+      api = async (path, body) => {
+        if (path === "/api/projects" && body && "archive" in body) { archivePosts.push(body); return { path: body.path }; }
+        return plainApi(path, body);
+      };
+      drawSessions();
+    })()""")
+    items = "[...document.querySelectorAll('.pop button')].map(b => b.textContent)"
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert "Archive project" in page.eval(items) and "Unarchive project" not in page.eval(items)
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Archive project').click()")
+    page.wait_for("archivePosts.length === 1")
+    assert page.eval("archivePosts[0]") == {"path": "/work/alpha", "archive": True}
+    page.wait_for("$('toasts').textContent.includes('Project archived')")
+    # All projects lists the archive under its own heading, its menu brings the project back
+    page.eval("""(() => {
+      view.sidebar = { kind: 'projects', group: null, parent: null, scroll: 0, query: '', total: 2,
+        rows: [{path: '/work/beta', name: 'beta', count: 0, project_archived: false},
+               {path: '/work/alpha', name: 'alpha', count: 0, project_archived: true}] };
+      drawSessions();
+    })()""")
+    assert page.eval("[...document.querySelectorAll('#history-list .period')].map(n => n.textContent)") == \
+        ["Recently active", "Archived"]
+    page.eval("document.querySelectorAll('#history-list .proj-head [data-menu]')[1].click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert "Unarchive project" in page.eval(items) and "Archive project" not in page.eval(items)
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Unarchive project').click()")
+    page.wait_for("archivePosts.length === 2")
+    assert page.eval("archivePosts[1]") == {"path": "/work/alpha", "archive": False}
+    page.eval("view.sidebar = null; closeMenus(); drawSessions()")
+
 def test_a_menu_opened_while_the_new_session_page_is_drawn_again_stays_open(page):
     # A project chosen draws the page at once and again when it has loaded; a menu opened in between stays open.
     page.eval("pickModelAndEffort()")

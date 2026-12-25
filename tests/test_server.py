@@ -788,6 +788,38 @@ def test_projects_keep_the_person_s_own_order_and_new_ones_follow_it(tmp_path, c
         assert client.request("/api/projects", {"order": bad})[0] == 400
     assert listed()[:2] == ["beta", "gamma"]                    # a refused order changes nothing
 
+
+def test_projects_are_archived_out_of_the_sidebar_and_restored_from_all_projects(tmp_path, client):
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    alpha.mkdir(), beta.mkdir()
+    here, there = str(alpha.resolve()), str(beta.resolve())
+    for path in (here, there):
+        assert client.request("/api/projects", {"path": path})[0] == 200
+
+    def listed():
+        state = client.request("/api/state?no_project=1")[1]
+        return [p["name"] for p in state["projects"]], state["archived_projects_total"]
+
+    assert listed() == (["beta", "alpha"], 0)
+    assert client.request("/api/projects", {"path": here, "archive": True}) == (200, {"path": here})
+    assert listed() == (["beta"], 1)
+    assert alpha.is_dir()                                       # the folder and its conversations are untouched
+    rows = client.request("/api/sidebar?kind=projects&no_project=1")[1]["rows"]
+    assert [(r["name"], r["project_archived"]) for r in rows] == [("beta", False), ("alpha", True)]
+    # looking at the archived folder keeps it in sight, marked as archived so the menu can bring it back
+    seen = client.request(f"/api/state?cwd={here}")[1]["projects"]
+    assert [p["name"] for p in seen if p["project_archived"]] == ["alpha"]
+
+    assert client.request("/api/projects", {"path": here, "archive": False}) == (200, {"path": here})
+    assert listed() == (["beta", "alpha"], 0)
+    # put away again, then the folder added by hand: adding it brings it out of the archive
+    client.request("/api/projects", {"path": here, "archive": True})
+    assert listed() == (["beta"], 1)
+    assert client.request("/api/projects", {"path": here})[0] == 200
+    assert listed() == (["alpha", "beta"], 0)
+    for bad in ("", None):
+        assert client.request("/api/projects", {"path": bad, "archive": True})[0] == 400
+
 def test_shift_enter_in_a_list_starts_the_next_item(tmp_path):
     """The composer's list continuation, run as it ships (node is not a dependency; skipped without it)."""
     import shutil
