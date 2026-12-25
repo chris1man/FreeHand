@@ -19,8 +19,7 @@ path = "src/main.rs"
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
-# unstable: Manager::get_webview, to hide the page while the window is minimized (see window::sync_minimized)
-tauri = { version = "2.13.1", features = ["devtools", "unstable"] }
+tauri = { version = "2.13.1", features = ["devtools"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"

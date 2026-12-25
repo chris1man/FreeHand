@@ -172,9 +172,10 @@ fn create_main(app: &AppHandle, address: &str) -> Result<WebviewWindow, String> 
     Ok(window)
 }
 
-// A minimized window is still a visible page in WebView2: the compositor keeps its 60 Hz frames and the sidebar
-// ring keeps animating. Hiding the webview itself makes the page hidden (document.hidden), as in Electron; the
-// freehand-window-visibility event tells the page the same thing for the moments the two disagree.
+// A minimized window is still a visible page in WebView2, so the compositor would keep producing frames; the page
+// treats a minimized shell window as hidden (freehand-window-visibility): the sidebar ring rests and polling stops.
+// Hiding the webview itself (SetIsVisible) made the background quieter still, but could leave the controller
+// unresponsive after restoring from the taskbar (the window looked normal; its buttons and the bridge did nothing).
 fn sync_minimized(app: &AppHandle, window: &WebviewWindow) {
     let minimized = window.is_minimized().unwrap_or(false);
     let shell = app.state::<Shell>();
@@ -183,18 +184,7 @@ fn sync_minimized(app: &AppHandle, window: &WebviewWindow) {
             "window.dispatchEvent(new CustomEvent('freehand-window-visibility', {{ detail: {} }}));",
             !minimized
         );
-        let webview = app.get_webview("main");
-        if minimized {
-            view::eval_fire(window, &script);
-            if let Some(webview) = webview {
-                let _ = webview.hide();
-            }
-        } else {
-            if let Some(webview) = webview {
-                let _ = webview.show();
-            }
-            view::eval_fire(window, &script);
-        }
+        view::eval_fire(window, &script);
     }
 }
 

@@ -94,6 +94,7 @@ def test_a_minimized_window_tells_the_page_so_the_sidebar_ring_rests():
     page = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
     assert "freehand-window-visibility" in window and "freehand-window-visibility" in page
     assert "window.is_minimized()" in window and "sync_minimized(app, window);" in window
+    assert "webview.hide()" not in window and ".show()" not in window.split("fn sync_minimized")[1].split("\n}\n")[0]
     # WebView2 does not mark a minimized window's page hidden, so the page treats the shell's signal as hidden
     assert "const pageHidden = () => document.hidden || shellHidden;" in page
     assert "!pageHidden() && onScreen" in page and "pageHidden() && !working" in page
