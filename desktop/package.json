@@ -13,6 +13,7 @@
     "app": "npm run bundle:cli && tauri build --debug --no-bundle && node scripts/smoke.js",
     "dist": "npm run bundle:cli && tauri build && node scripts/name-installer.js",
     "bundle:cli": "node scripts/bundle-cli.js",
+    "install:win": "node scripts/install-windows.js",
     "test:build-deps": "node ../tests/desktop_build_dependencies.js",
     "test:release": "node ../tests/desktop_release.js",
     "test:desktop": "cargo test --manifest-path src-tauri/Cargo.toml"

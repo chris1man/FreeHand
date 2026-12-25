@@ -116,6 +116,11 @@ repository root with `uv run --no-project desktop/scripts/render-icons.py`. The 
 (`src-tauri/icons/`) comes from `build/icon.png` with `npx tauri icon build/icon.png -o src-tauri/icons`; the notice
 card uses `ui/icon.png`, a copy of the same file.
 
+Updating an installed Windows build: the running service and window hold `freehand.exe` and the shell executable
+open, and Windows then keeps the old bytes while the rest is replaced (a new page talking to an old service).
+`npm run install:win` closes the service when it is idle, closes the window, runs the installer and starts
+Freehandt again; by hand, quit Freehandt, end `freehand.exe` in Task Manager, run the setup and open Freehandt.
+
 For signed distribution, supply your Developer ID and notarization credentials and run the explicit release
 workflow described below. Locally built installers default to the preview channel; merely building an installer
 does not establish a working public update feed.
