@@ -112,6 +112,7 @@ const recall = (key, fallback) => {
 const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not kept */ } };
 view.folded = new Set(recall("folded", []));
 view.sectionsFolded = new Set(recall("sectionsFolded", []));   // Pinned, Conversations or Projects, folded
+view.projectColors = recall("freehand.projectColors", {});      // project path -> picked colour (absent: path's own)
 view.next = recall("next", null);                     // the model and effort picked before there is a session
 
 // One fetch's answer, as api() and the group fetches both read one: a 401/403 is the page outliving its server
@@ -409,10 +410,39 @@ const pathKey = (path) => windowsPath(path) ? path.replaceAll("\\", "/") : path;
 const baseName = (path) => pathKey(path).split("/").filter(Boolean).pop() || "/";
 const PROJECT_COLORS = ["#d97757", "#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4"];
 const projectColor = (path) => {
+  const picked = view.projectColors[pathKey(path || "")];
+  if (picked) return picked;
   let hash = 0;
   for (const ch of pathKey(path || "")) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
   return PROJECT_COLORS[Math.abs(hash) % PROJECT_COLORS.length];
 };
+// The dot's colour: chosen from the project's menu, or the one its path gives; kept with the other preferences.
+function setProjectColor(path, color) {
+  const key = pathKey(path);
+  if (color) view.projectColors[key] = color; else delete view.projectColors[key];
+  keep("freehand.projectColors", view.projectColors);
+}
+function projectColours(path) {
+  const row = el("div", "proj-colours");
+  const picked = view.projectColors[pathKey(path)] || "";
+  for (const color of PROJECT_COLORS) {
+    const swatch = el("button", "swatch" + (picked === color ? " on" : ""));
+    swatch.type = "button";
+    swatch.style.setProperty("--sw", color);
+    swatch.title = color;
+    swatch.setAttribute("aria-label", color);
+    swatch.addEventListener("click", () => { setProjectColor(path, color); closeMenus(); drawSessions(); });
+    row.append(swatch);
+  }
+  const auto = el("button", "swatch auto" + (picked ? "" : " on"));
+  auto.type = "button";
+  auto.title = "Default colour";
+  auto.setAttribute("aria-label", "Default colour");
+  auto.append(icon("rewind"));
+  auto.addEventListener("click", () => { setProjectColor(path, null); closeMenus(); drawSessions(); });
+  row.append(auto);
+  return row;
+}
 const projectDot = (path) => {
   const dot = el("span", "proj-dot");
   dot.style.setProperty("--dot", projectColor(path));
@@ -517,6 +547,7 @@ function popMenu(anchor, rows, cls = "", point = null) {
   for (const row of rows) {
     if (row === "-") { pop.append(el("hr")); continue; }
     if (typeof row === "string") { pop.append(el("div", "sub", row)); continue; }
+    if (row instanceof Node) { pop.append(row); continue; }
     const [label, action, cls, shortcut] = row;
     const button = el("button", cls || "");
     button.append(label);
@@ -3581,6 +3612,7 @@ function projectHead(p, open, browse = false) {
   tool("more", "Project menu", (button) => popMenu(button, [
     ...(p.missing ? [] : [["New conversation here", () => openFolder(p.path)],
       ["Project details", () => window.freehandWorkbench?.openProject(p.path)]]),
+    "Colour", projectColours(p.path),
     ["Copy its path", () => copy(p.path, "path copied")],
     ...(p.archived ? [[`Archived sessions (${p.archived})…`, () => showArchived(p)]] : []),
     ...(p.project_archived ? [["Unarchive project", () => archiveProject(p, false)]]
@@ -3849,6 +3881,7 @@ function drawSessionLists() {
   results.replaceChildren();
   $("sidebar-history").hidden = !view.sidebar;
   if (view.sidebar) {
+    $("all-projects").hidden = true;
     for (const id of SECTIONS) $(id).hidden = true;
     results.hidden = true;
     drawSidebarPage(view.sidebar);
@@ -3868,6 +3901,7 @@ function drawSessionLists() {
   results.hidden = !q;
   stackHeads();
   const projects = view.overview?.projects || [];
+  $("all-projects").hidden = true;                     // shown again when the plain projects list is drawn
   if (q) {                                            // search spans both lists, including their archived sessions
     const found = view.found && view.found.q === q ? view.found : null;
     const named = found ? found.projects : projects.filter((p) => p.name.toLowerCase().includes(q) && !p.missing);
@@ -3907,6 +3941,9 @@ function drawSessionLists() {
     if (open) appendSessions(box, p);
     list.append(box);
   }
+  const more = (view.overview?.projects_total ?? projects.length) > shown.length
+    || Boolean(view.overview?.archived_projects_total);
+  $("all-projects").hidden = !more;                    // the same page as the archive, from the footer's icon
   const chip = $("project-switch");
   const here = projects.find((p) => p.path === view.cwd);
   chip.hidden = !here;
@@ -3915,9 +3952,6 @@ function drawSessionLists() {
     chip.title = short(here.path);
   }
   if (!projects.length) list.append(el("div", "none", "No projects yet"));
-  if ((view.overview?.projects_total ?? projects.length) > shown.length || view.overview?.archived_projects_total) {
-    list.append(viewAll("projects"));                   // also the way to the archive, to bring a project back
-  }
   drawActivity();
   drawTitle();
   markStuck();
@@ -7288,6 +7322,8 @@ const removeProject = guard(async (p) => {
   toast("removed from the sidebar; its sessions are kept");
 });
 $("add-project").addEventListener("click", () => addProject());
+$("all-projects").append(icon("overview"));
+$("all-projects").addEventListener("click", () => { if (!view.sidebar) browseSidebar("projects"); });
 $("new-conversation").addEventListener("click", newConversation);
 
 // Typing with nothing to type into (after clicking the conversation, say) writes in the message input, as chat apps

@@ -1226,10 +1226,12 @@
   Object.assign(zh, {
     "Archive project": "归档项目", "Unarchive project": "取消归档项目",
     "project archived": "项目已归档", "project restored": "项目已恢复",
+    "Colour": "颜色", "Default colour": "默认颜色",
   });
   Object.assign(ru, {
     "Archive project": "Архивировать проект", "Unarchive project": "Вернуть проект из архива",
     "project archived": "Проект в архиве", "project restored": "Проект восстановлен",
+    "Colour": "Цвет", "Default colour": "Цвет по умолчанию",
   });
   const ruPatterns = [
   [new RegExp("^(?:The files could not be restored: )?Cannot restore files: nested Git repository at ([\\s\\S]+)\\. The checkpoint does not contain its files or history\\. No files were changed; checkpoints were kept\\. Restore other files individually or use Git for this repository\\.$", ""), "Невозможно восстановить файл: эта операция влияет на встроенный репозиторий Git «$1». Контрольная точка не создавала резервную копию файлов и истории репозитория. Никакие файлы не были изменены, а контрольные точки сохранены. Пожалуйста, восстановите другие файлы отдельно или используйте Git для обработки этого репозитория."],

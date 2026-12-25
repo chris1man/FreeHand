@@ -749,6 +749,60 @@ def test_a_project_can_be_archived_from_its_menu_and_restored_from_all_projects(
     assert page.eval("archivePosts[1]") == {"path": "/work/alpha", "archive": False}
     page.eval("view.sidebar = null; closeMenus(); drawSessions()")
 
+
+def test_a_project_colour_can_be_picked_from_its_menu_and_reset_to_the_default(page):
+    page.eval("""(() => {
+      view.overview.projects = [{path: '/work/alpha', name: 'alpha', sessions: [], count: 0, missing: false,
+        archived: 0, project_archived: false}];
+      view.cwd = null;
+      drawSessions();
+    })()""")
+    dot = "document.querySelector('#project-list .proj-head .proj-dot')"
+    before = page.eval(f"getComputedStyle({dot}).backgroundColor")
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert page.eval("document.querySelectorAll('.pop .proj-colours .swatch').length") == 8
+    assert page.eval("document.querySelectorAll('.pop .proj-colours .swatch.on').length") == 1
+    assert page.eval("document.querySelector('.pop .proj-colours .swatch.auto').classList.contains('on')")
+    page.eval("""(() => {
+      [...document.querySelectorAll('.pop .proj-colours .swatch:not(.auto)')]
+        .find(b => b.style.getPropertyValue('--sw').trim() === '#3b82f6').click();
+    })()""")
+    page.wait_for("!document.querySelector('.pop')")
+    assert page.eval(f"getComputedStyle({dot}).backgroundColor") == "rgb(59, 130, 246)"
+    assert page.eval("JSON.parse(localStorage.getItem('freehand.projectColors'))['/work/alpha']") == "#3b82f6"
+    # the menu shows the picked colour; Default colour goes back to the one the path gives
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert page.eval("[...document.querySelectorAll('.pop .proj-colours .swatch.on')]"
+                     ".map(b => b.style.getPropertyValue('--sw').trim())") == ["#3b82f6"]
+    page.eval("document.querySelector('.pop .proj-colours .swatch.auto').click()")
+    page.wait_for("!document.querySelector('.pop')")
+    assert page.eval(f"getComputedStyle({dot}).backgroundColor") == before
+    assert page.eval("JSON.parse(localStorage.getItem('freehand.projectColors'))['/work/alpha'] === undefined")
+
+
+def test_the_all_projects_page_opens_from_a_sidebar_footer_icon(page):
+    page.eval("""(() => {
+      view.overview.projects = Array.from({length: 6}, (_, i) => ({path: '/work/p' + i, name: 'p' + i,
+        sessions: [], count: 0, missing: false, archived: 0, project_archived: false}));
+      view.overview.projects_total = 6;
+      view.cwd = null;
+      drawSessions();
+    })()""")
+    assert page.eval("document.querySelector('#project-list .all') === null")
+    assert page.eval("!$('all-projects').hidden")
+    assert page.eval("$('all-projects').getAttribute('aria-label')") == "All projects"
+    page.eval("$('all-projects').click()")
+    page.wait_for("Boolean(view.sidebar) && view.sidebar.kind === 'projects'")
+    page.wait_for("$('all-projects').hidden")
+    page.eval("$('history-back').click()")
+    page.wait_for("view.sidebar === null && !$('all-projects').hidden")
+    # four projects or fewer with an empty archive leave the footer plain
+    page.eval("view.overview.projects = view.overview.projects.slice(0, 4); view.overview.projects_total = 4; "
+              "view.overview.archived_projects_total = 0; drawSessions()")
+    assert page.eval("$('all-projects').hidden")
+
 def test_a_menu_opened_while_the_new_session_page_is_drawn_again_stays_open(page):
     # A project chosen draws the page at once and again when it has loaded; a menu opened in between stays open.
     page.eval("pickModelAndEffort()")
