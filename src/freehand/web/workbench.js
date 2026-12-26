@@ -9,8 +9,9 @@
     ["health", "About", "关于"], ["compaction", "Context", "上下文"], ["shortcuts", "Shortcuts", "快捷键"]];
   const prefs = recall("freehand.appearance", { language: "en", font: "system", size: 14, density: "comfortable" });
   // The active language may change after the startup preferences were loaded.
-  const tr = (en, zh) => document.documentElement.lang === "zh-CN" ? zh || en
-    : window.freehandTranslate?.(en) || en;
+  const brandText = window.freehandBrandText || ((text) => text);
+  const tr = (en, zh) => brandText(document.documentElement.lang === "zh-CN" ? zh || en
+    : window.freehandTranslate?.(en) || en);
   const label = (key) => { const s = sections.find((s) => s[0] === key); return tr(s[1], s[2]); };
   const defaultKeys = { new: "Mod+N", switcher: "Mod+K", settings: "Mod+,", sidebar: "Mod+B",
     files: "Alt+1", git: "Alt+2", terminal: "Mod+J", tasks: "Alt+4", health: "Alt+5", panel: "Mod+Alt+B" };
@@ -818,7 +819,7 @@
             }, "danger")));
           content.append(button("New isolated worktree…", async () => {
             const branch = await askText("New worktree",
-              "New branch name. The folder is managed under Freehand/worktrees.");
+              brandText("New branch name. The folder is managed under Freehand/worktrees."));
             if (branch) await op("worktree-add", { branch });
           }));
         },
@@ -853,7 +854,7 @@
         const u = new URL(/^[a-z]+:\/\//i.test(typed) ? typed : `http://${typed}`);
         if (!["http:", "https:"].includes(u.protocol) || !["127.0.0.1", "localhost"].includes(u.hostname)
           || !u.port || u.username || u.password || u.port === location.port) throw new Error("Use a different local "
-            + "development port, not Freehand's own service. Example: http://localhost:3000");
+            + brandText("development port, not Freehand's own service. Example: http://localhost:3000"));
         address.value = typed;
         // Cookies are host-scoped, not port-scoped. Never disclose this app's cookie to a development server.
         u.hostname = location.hostname === "localhost" ? "127.0.0.1" : "localhost";

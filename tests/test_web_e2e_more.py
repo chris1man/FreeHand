@@ -483,14 +483,17 @@ def test_the_sidebar_lists_every_project_and_session_and_search_finds_projects(t
         page.eval("$('sessions').scrollTop = $('sessions').scrollHeight")
         top = page.eval("$('sessions').scrollTop")
         assert top > 0
-        page.eval("document.querySelector('#project-list > .all').click()")
+        assert page.eval("document.querySelector('#project-list .all') === null")   # no text row under the list
+        assert page.eval("!$('all-projects').hidden")
+        page.eval("$('all-projects').click()")
         rows = "document.querySelectorAll('#history-list .row')"
         page.wait_for(f"{rows}.length === {server.MAX_LISTED}")
         assert page.eval("$('projects').hidden && $('history-find').placeholder === 'Search projects'")
+        assert page.eval("$('all-projects').hidden")                   # its own page: the icon rests
         page.eval("$('sessions').scrollTop = $('sessions').scrollHeight")
         page.wait_for(f"{rows}.length === {server.MAX_LISTED + 3}")
         page.eval("$('history-back').click()")
-        page.eval("document.querySelector('#project-list > .all').click()")
+        page.eval("$('all-projects').click()")
         page.wait_for(f"{rows}.length === {server.MAX_LISTED}")
         # A search covers even projects beyond the first page, without changing the chat on the right.
         page.eval("$('history-find').focus()")

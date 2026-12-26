@@ -84,6 +84,17 @@ const activityGlyph = () => {
   return svg;
 };
 const desktop = window.freehandDesktop || null;
+// The desktop shell names its product (Freehandt in the Tauri app); the browser page is plain Freehand.
+const BRAND = (desktop && desktop.product) || "Freehand";
+// Text written with the default name follows the product the page runs in.
+const brandText = (text) => (BRAND === "Freehand" ? text : text.replaceAll(BRAND, "Freehand").replaceAll("Freehand", BRAND));
+window.freehandBrand = BRAND;
+window.freehandBrandText = brandText;
+// A minimized desktop window is not a hidden page in WebView2: the shell's init script sends
+// freehand-window-visibility, and the page treats that as hidden too (the sidebar ring rests, polling stops).
+let shellHidden = false;
+window.addEventListener("freehand-window-visibility", (event) => { shellHidden = event.detail === false; });
+const pageHidden = () => document.hidden || shellHidden;
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 const view = {
   cwd: undefined, overview: null, session: null, state: null, stream: null, text: null, tool: null,
@@ -101,6 +112,7 @@ const recall = (key, fallback) => {
 const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not kept */ } };
 view.folded = new Set(recall("folded", []));
 view.sectionsFolded = new Set(recall("sectionsFolded", []));   // Pinned, Conversations or Projects, folded
+view.projectColors = recall("freehand.projectColors", {});      // project path -> picked colour (absent: path's own)
 view.next = recall("next", null);                     // the model and effort picked before there is a session
 
 // One fetch's answer, as api() and the group fetches both read one: a 401/403 is the page outliving its server
@@ -127,7 +139,8 @@ async function api(path, body) {
   }
   return readResponse(response);
 }
-const GONE = "Freehand's server cannot be reached. Is `freehand web` still running? What you typed is kept.";
+const GONE = brandText("Freehand's server cannot be reached. Is `freehand web` still running? What you typed is "
+  + "kept.");
 const STALE = "This page is from a server that has since restarted. Open the address `freehand web` printed "
   + "(running it again prints it); what you typed is kept.";
 const at = (path) => `/api/sessions/${view.session}/${path}`;
@@ -397,10 +410,39 @@ const pathKey = (path) => windowsPath(path) ? path.replaceAll("\\", "/") : path;
 const baseName = (path) => pathKey(path).split("/").filter(Boolean).pop() || "/";
 const PROJECT_COLORS = ["#d97757", "#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4"];
 const projectColor = (path) => {
+  const picked = view.projectColors[pathKey(path || "")];
+  if (picked) return picked;
   let hash = 0;
   for (const ch of pathKey(path || "")) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
   return PROJECT_COLORS[Math.abs(hash) % PROJECT_COLORS.length];
 };
+// The dot's colour: chosen from the project's menu, or the one its path gives; kept with the other preferences.
+function setProjectColor(path, color) {
+  const key = pathKey(path);
+  if (color) view.projectColors[key] = color; else delete view.projectColors[key];
+  keep("freehand.projectColors", view.projectColors);
+}
+function projectColours(path) {
+  const row = el("div", "proj-colours");
+  const picked = view.projectColors[pathKey(path)] || "";
+  for (const color of PROJECT_COLORS) {
+    const swatch = el("button", "swatch" + (picked === color ? " on" : ""));
+    swatch.type = "button";
+    swatch.style.setProperty("--sw", color);
+    swatch.title = color;
+    swatch.setAttribute("aria-label", color);
+    swatch.addEventListener("click", () => { setProjectColor(path, color); closeMenus(); drawSessions(); });
+    row.append(swatch);
+  }
+  const auto = el("button", "swatch auto" + (picked ? "" : " on"));
+  auto.type = "button";
+  auto.title = "Default colour";
+  auto.setAttribute("aria-label", "Default colour");
+  auto.append(icon("rewind"));
+  auto.addEventListener("click", () => { setProjectColor(path, null); closeMenus(); drawSessions(); });
+  row.append(auto);
+  return row;
+}
 const projectDot = (path) => {
   const dot = el("span", "proj-dot");
   dot.style.setProperty("--dot", projectColor(path));
@@ -505,6 +547,7 @@ function popMenu(anchor, rows, cls = "", point = null) {
   for (const row of rows) {
     if (row === "-") { pop.append(el("hr")); continue; }
     if (typeof row === "string") { pop.append(el("div", "sub", row)); continue; }
+    if (row instanceof Node) { pop.append(row); continue; }
     const [label, action, cls, shortcut] = row;
     const button = el("button", cls || "");
     button.append(label);
@@ -1110,7 +1153,7 @@ function transportNotice(ev) {
 // stays in sight (the answer, a note under it) glides up to where it now is. Positions are taken before the change
 // and after it, and each is moved from the old to the new (the FLIP way).
 function settle(change) {
-  if (view.replaying || document.hidden || calm()) {
+  if (view.replaying || pageHidden() || calm()) {
     change();
     return;
   }
@@ -1547,7 +1590,7 @@ function showPictures(pictures, at) {
       else paint();
     };
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) stage.addEventListener(type, release);
-    // Browsers already offer an image menu. Electron leaves the right-click to the page.
+    // Browsers already offer an image menu. The desktop app leaves the right-click to the page.
     if (desktop) stage.addEventListener("contextmenu", async (event) => {
       if (!loaded || event.target !== img) return;
       event.preventDefault();
@@ -1761,7 +1804,7 @@ function showEvent(ev) {
   switch (ev.type) {
     case "deleted":                                   // in another tab or window
       if (view.deleting === view.session) break;
-      toast("this session was deleted (moved to Freehand's trash folder)");
+      toast(brandText("this session was deleted (moved to Freehand's trash folder)"));
       clearSession();
       loadOverview().catch(() => {});
       break;
@@ -1976,7 +2019,7 @@ function showEvent(ev) {
       setState(ev.state);
       if (!stick) { view.stuck = false; log.scrollTop = top; syncLatest(); }   // where the person was reading
       // "send it once that turn is done": it is done, and the note would stay to say otherwise
-      if (!ev.state.elsewhere && $("notice").textContent.includes("another Freehand window or terminal")) notice("");
+      if (!ev.state.elsewhere && $("notice").textContent.includes(`another ${BRAND} window or terminal`)) notice("");
       refreshChanged();
       loadOverview().catch(() => {});
       if (ev.done) {
@@ -2067,7 +2110,7 @@ function showEvent(ev) {
 // A turn ended in session *id*: while the person is elsewhere the Dock (or taskbar) says so, and with notifications
 // on, the system does; a click on it brings the window up on that session.
 function ended(id, title, body) {
-  const away = document.hidden || !document.hasFocus();
+  const away = pageHidden() || !document.hasFocus();
   if (away && desktop && desktop.attention) desktop.attention();
   if (view.notify !== "system") return;
   if (!away) {                                        // in sight: only one the person is not looking at is said
@@ -2077,13 +2120,13 @@ function ended(id, title, body) {
     return;
   }
   if (desktop && desktop.notify) {                    // the app's own card (desktop/notice.js), in the page's look
-    desktop.notify(title || "Freehand", body, id, { ok: body === "The model is done.",
+    desktop.notify(title || BRAND, body, id, { ok: body === "The model is done.",
       dark: getComputedStyle(document.documentElement).colorScheme === "dark", lang: document.documentElement.lang });
     return;
   }
   if (!window.Notification || Notification.permission !== "granted") return;
   try {
-    const note = new Notification(title || "Freehand", { body, tag: `freehand-${id}` });
+    const note = new Notification(title || BRAND, { body, tag: `freehand-${id}` });
     note.onclick = () => {
       window.focus();
       if (desktop && desktop.focus) desktop.focus();
@@ -2813,7 +2856,7 @@ function drawTitle() {
   // the open session by its live state: its row is only as fresh as the last overview
   const busy = atWork(st) || rows.some((r) => r.busy && r.id !== view.session);
   const unseen = rows.some(unreadRow);
-  document.title = (busy ? "● " : unseen ? "✓ " : "") + (st && st.title ? `${st.title} · Freehand` : "Freehand");
+  document.title = (busy ? "● " : unseen ? "✓ " : "") + (st && st.title ? `${st.title} · ${BRAND}` : BRAND);
 }
 
 // The model and the effort of this session. Before there is one: those a session started here would get, or those
@@ -2996,10 +3039,102 @@ function hint() {
   const left = stopping ? "Stopping…"
     : busy ? (view.state && view.state.steer ? `Enter steers · ${MOD}Enter queues · Esc stops`
       : `Enter sends for the next step · ${MOD}Enter queues · Esc stops`)
-    : view.state && view.state.elsewhere ? "Working in another Freehand window or terminal: followed here as it goes"
+    : view.state && view.state.elsewhere ? `Working in another ${BRAND} window or terminal: followed here as it goes`
       : `Enter sends · ${MOD}Enter queues · Shift+Enter new line`;
-  $("hint").replaceChildren(el("span", "", left));
+  $("hint-text").textContent = left;
+  drawUsageChip();
 }
+
+// The session's spend beside the composer's keys: the amount and its tokens so far; a click opens the report.
+function costLabel(usage) {
+  if (!usage.cost_known) return "";
+  const amount = `$${Number(usage.cost || 0).toFixed(2)}`;
+  return usage.plan ? `≈${amount}` : amount;
+}
+
+function drawUsageChip() {
+  const button = $("hint-usage"), st = view.state, usage = st && st.usage;
+  const report = document.querySelector(".pop.usage-report");
+  if (!usage || (!usage.calls && !usage.input && !usage.output)) {
+    button.hidden = true;
+    if (report) closeMenus();
+    return;
+  }
+  const text = [costLabel(usage), `${tokens(usage.input + usage.output)} tokens`].filter(Boolean).join(" · ");
+  const title = window.freehandTranslate?.("Session usage") || "Session usage";
+  button.hidden = false;
+  button.textContent = text;
+  button.title = title;
+  button.setAttribute("aria-label", `${title}: ${text}`);
+  if (report) drawUsageReport(report);
+}
+
+// The full report for this session: cost, tokens and how much of the input came from the cache, the calls and
+// the room the conversation takes in the model's context. Local estimates, not a provider bill.
+function drawUsageReport(pop) {
+  const st = view.state, u = st && st.usage;
+  if (!u) return;
+  const num = (n) => Number(n || 0).toLocaleString("en-US");       // 12,345 whatever the system locale
+  const row = (label, value, cls = "") => {
+    const line = el("div", "usage-row" + (cls ? " " + cls : ""));
+    line.append(el("dt", "", label), el("dd", "", value));
+    return line;
+  };
+  const head = el("div", "usage-report-head");
+  const model = [st.model, st.reasoning_effort].filter(Boolean).join(" · ");
+  head.append(el("b", "", "Session usage"), el("span", "usage-model", model));
+  const rows = el("dl", "usage-rows");
+  const cost = !u.cost_known ? "Unknown" : u.plan ? `≈$${Number(u.cost).toFixed(2)} at API prices`
+    : `$${Number(u.cost).toFixed(2)}`;
+  rows.append(row("Cost", cost, "usage-cost"));
+  if (u.input || u.cached) {
+    const share = u.input ? Math.round(100 * u.cached / u.input) : 0;
+    rows.append(row("Input tokens", num(u.input)), row("Cached input", `${num(u.cached)} · ${share}%`, "sub"));
+    if (u.cache_write) rows.append(row("Cache write", num(u.cache_write), "sub"));
+  }
+  if (u.output) {
+    rows.append(row("Output tokens", num(u.output)));
+    if (u.reasoning) rows.append(row("Reasoning", num(u.reasoning), "sub"));
+  }
+  rows.append(row("Model calls", num(u.calls)));
+  if (u.tools || u.commands) {
+    rows.append(row("Tool calls", num(u.tools)));
+    if (u.commands) rows.append(row("Bash commands", num(u.commands), "sub"));
+  }
+  if (u.edits) rows.append(row("Context edits", num(u.edits)));
+  const window = st.context_window || 0;
+  if (window) {
+    const used = st.context_tokens || 0;
+    rows.append(row("Context", `${num(used)} / ${num(window)} · ${Math.round(100 * used / window)}%`));
+  }
+  const note = el("p", "usage-note", "Local session estimates, not a provider bill or remaining subscription quota.");
+  pop.replaceChildren(head, rows, note);
+}
+
+// The usage report opens above its chip, as the menus open from their controls.
+function usageReport(anchor) {
+  if (toggleMenuClosed(anchor)) return;
+  closeMenus();
+  view.menuFrom = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  const pop = el("div", "pop usage-report");
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", window.freehandTranslate?.("Session usage") || "Session usage");
+  pop.tabIndex = -1;
+  drawUsageReport(pop);
+  document.body.append(pop);
+  const box = anchor.getBoundingClientRect();
+  const left = Math.min(Math.max(box.right - pop.offsetWidth, 8), innerWidth - pop.offsetWidth - 8);
+  const below = box.bottom + 6 + pop.offsetHeight < innerHeight;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${below ? box.bottom + 6 : Math.max(box.top - pop.offsetHeight - 6, 8)}px`;
+  growFrom(pop, box, left, below);
+  watchMenu(pop, anchor);
+  setTimeout(() => { if (pop.isConnected) pop.focus({ preventScroll: true }); });
+  return pop;
+}
+
+$("hint-usage").addEventListener("click", () => usageReport($("hint-usage")));
 
 // The sidebar's quiet ring: two slowly warped glows behind the list, drawn by one full-panel WebGL shader. The CSS
 // wash in app.css shows while it warms up and whenever WebGL cannot run.
@@ -3127,6 +3262,9 @@ function initSideRing() {
   let program = null, buffer = null, uniforms = null, raf = 0, last = null;
   let time = 0, targetX = .5, targetY = .5, smoothX = .5, smoothY = .5;
   let onScreen = true;
+  // The desktop shell's window is on screen too: a minimized WebView2 page is not marked hidden, so the shell's
+  // freehand-window-visibility makes pageHidden() true and the ring rests in the background.
+  const shown = () => !pageHidden() && onScreen;
 
   function stop() {
     if (raf) cancelAnimationFrame(raf);
@@ -3167,7 +3305,7 @@ function initSideRing() {
 
   function drawFrame(now) {
     raf = 0;
-    if (!program || document.hidden || !onScreen) return;
+    if (!program || !shown()) return;
     if (!reduced.matches) raf = requestAnimationFrame(drawFrame);
     if (last !== null && now - last < 1000 / 60 - 1) return;
     const dt = last === null ? 0 : Math.min((now - last) / 1000, .05);
@@ -3183,7 +3321,7 @@ function initSideRing() {
   }
 
   function wake() {
-    if (!program || document.hidden || !onScreen) return;
+    if (!program || !shown()) return;
     refreshColors();
     if (reduced.matches) {
       stop();
@@ -3194,7 +3332,7 @@ function initSideRing() {
   function resize() {
     stop();
     last = null;
-    if (!program || document.hidden || !onScreen) return;
+    if (!program || !shown()) return;
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     const scale = Math.min(1, Math.sqrt(420000 / (w * h)));
@@ -3245,6 +3383,7 @@ function initSideRing() {
   scheme.addEventListener("change", wake);
   reduced.addEventListener("change", resize);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else resize(); });
+  window.addEventListener("freehand-window-visibility", () => { if (pageHidden()) stop(); else resize(); });
   window.addEventListener("pointermove", movePointer, { passive: true });
   window.addEventListener("pointerdown", movePointer, { passive: true });
   window.addEventListener("pointerup", leavePointer, { passive: true });
@@ -3271,7 +3410,8 @@ async function loadOverview(cwd, current = () => true, refreshSidebar = true) {
     // A changed overview (for example, a turn from a second window) invalidates the open list, not every tick.
     const { kind, group } = view.sidebar;
     const summary = (o) => kind === "projects"
-      ? [o.projects_total, o.projects.map((p) => [p.path, p.count, p.archived, p.missing])]
+      ? [o.projects_total, o.archived_projects_total,
+         o.projects.map((p) => [p.path, p.count, p.archived, p.missing, p.project_archived])]
       : sessionGroups(o).find((p) => p.path === group.path);
     refreshSidebar = JSON.stringify(summary(view.overview)) !== JSON.stringify(summary(data));
   }
@@ -3344,7 +3484,7 @@ function unmarkSeen(id, at) {
 // A manual reminder, unlike a completion in the background, survives redraws of the open session.
 // Opening it again or marking it reviewed replaces this sentinel with a timestamp via markSeen.
 const MANUAL_UNREAD = -1;
-const readingSession = (id) => id === view.session && !document.hidden && seen[id] !== MANUAL_UNREAD;
+const readingSession = (id) => id === view.session && !pageHidden() && seen[id] !== MANUAL_UNREAD;
 const unreadRow = (s) => !s.busy && s.id in seen && !readingSession(s.id)
   && (seen[s.id] === MANUAL_UNREAD || s.updated > seen[s.id] + 1);
 
@@ -3472,8 +3612,12 @@ function projectHead(p, open, browse = false) {
   tool("more", "Project menu", (button) => popMenu(button, [
     ...(p.missing ? [] : [["New conversation here", () => openFolder(p.path)],
       ["Project details", () => window.freehandWorkbench?.openProject(p.path)]]),
+    "Colour", projectColours(p.path),
     ["Copy its path", () => copy(p.path, "path copied")],
     ...(p.archived ? [[`Archived sessions (${p.archived})…`, () => showArchived(p)]] : []),
+    ...(p.project_archived ? [["Unarchive project", () => archiveProject(p, false)]]
+      : [["Archive project", () => archiveProject(p, true)]]),
+    ...projectMoves(head),
     "-", ["Remove from the sidebar", () => removeProject(p)],
   ]));
   tools.querySelector("button").dataset.menu = `project:${p.path}`;
@@ -3493,7 +3637,10 @@ function projectHead(p, open, browse = false) {
     keep("folded", [...view.folded]);
     drawSessions();
   };
-  head.addEventListener("click", fold);
+  head.addEventListener("click", () => {
+    if (head.dataset.dragged) { delete head.dataset.dragged; return; }   // the click that ends a drag
+    fold();
+  });
   head.addEventListener("contextmenu", (event) => {
     event.preventDefault();
     closeMenus();
@@ -3503,6 +3650,94 @@ function projectHead(p, open, browse = false) {
     if ((event.key === "Enter" || event.key === " ") && event.target === head) { event.preventDefault(); fold(); }
   });
   return head;
+}
+
+// The sidebar's projects in the person's own order: dragging a project's head (or Move up / Move down in its
+// menu) puts them in one, and from then on a project that gets a new conversation stays where it was put.
+let draggingProject = null;
+
+function projectMoves(head) {
+  const box = head.parentElement;
+  if (!box?.classList.contains("proj") || box.parentElement?.id !== "project-list") return [];
+  const siblings = [...box.parentElement.children].filter((c) => c.classList.contains("proj"));
+  const at = siblings.indexOf(box), items = [];
+  if (at > 0) items.push(["Move up", () => moveProject(box, siblings[at - 1], false)]);
+  if (at >= 0 && at < siblings.length - 1) items.push(["Move down", () => moveProject(box, siblings[at + 1], true)]);
+  return items;
+}
+
+function moveProject(box, other, after) {
+  box.parentElement.insertBefore(box, after ? other.nextSibling : other);
+  void saveProjectOrder(box.parentElement);
+}
+
+// The whole list of project folders with the ones shown in the sidebar replaced by where they were just put: a
+// project not shown right now (beyond the recent few) keeps its place in the list.
+function projectOrderFrom(list) {
+  const placed = [...list.children].filter((c) => c.classList.contains("proj")).map((c) => c.dataset.path);
+  const shown = new Set(placed), rest = placed.slice();
+  const order = (view.overview?.projects || []).map((p) => (shown.has(p.path) ? rest.shift() : p.path));
+  return [...order, ...rest];
+}
+
+async function saveProjectOrder(list) {
+  const order = projectOrderFrom(list);
+  const projects = view.overview?.projects || [];
+  const byPath = new Map(projects.map((p) => [p.path, p]));
+  if (view.overview) {
+    view.overview.projects = [...order.map((path) => byPath.get(path)).filter(Boolean),
+      ...projects.filter((p) => !order.includes(p.path))];
+  }
+  try { await api("/api/projects", { order }); }
+  catch (error) {
+    toast(error.message || "The project order could not be saved.");
+    loadOverview(undefined, undefined, false).catch(() => {});
+  }
+}
+
+// Dragging a project's head moves the whole project, its conversations with it, among the sidebar's projects.
+function projectDrag(list, box, head) {
+  head.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.pointerType === "touch" || event.target.closest("button") || draggingProject) return;
+    const from = { x: event.clientX, y: event.clientY };
+    let moved = false;
+    draggingProject = { box, pending: false };
+    const place = (e) => {
+      const others = [...list.children].filter((c) => c.classList.contains("proj") && c !== box);
+      const at = others.findIndex((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
+      if (at >= 0) {
+        if (box.nextElementSibling !== others[at]) list.insertBefore(box, others[at]);
+      } else {
+        const last = others[others.length - 1];
+        if (last && box.previousElementSibling !== last) list.insertBefore(box, last.nextSibling);
+      }
+    };
+    const move = (e) => {
+      if (!moved) {
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+        moved = true;
+        box.classList.add("dragging");
+        document.documentElement.classList.add("project-dragging");
+      }
+      e.preventDefault();
+      place(e);
+    };
+    const finish = () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+      const dragged = draggingProject;
+      draggingProject = null;
+      if (!moved) return;
+      box.classList.remove("dragging");
+      document.documentElement.classList.remove("project-dragging");
+      head.dataset.dragged = "1";                     // the click that ends a drag must not fold the project
+      void saveProjectOrder(list).then(() => { if (dragged?.pending) drawSessions(); });
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+  });
 }
 
 // Keep the selected item in a short list without expanding every row before it.
@@ -3606,7 +3841,8 @@ function drawSidebarPage(page) {
   list.replaceChildren();
   let previous;
   for (const item of rows) {
-    const period = kind === "projects" ? "Recently active" : sidebarPeriod(item, today);
+    const period = kind === "projects" ? (item.project_archived ? "Archived" : "Recently active")
+      : sidebarPeriod(item, today);
     if (period !== previous) list.append(el("div", "period", period));
     previous = period;
     list.append(kind === "projects" ? projectHead(item, item.path === view.cwd, true)
@@ -3623,6 +3859,7 @@ function drawSidebarPage(page) {
 }
 
 function drawSessions() {
+  if (draggingProject) { draggingProject.pending = true; return; }   // a redraw mid-drag would take the project away
   const active = document.activeElement, root = $("sessions"), scroll = root.scrollTop;
   const focused = root.contains(active) ? active.closest?.(".row") : null;
   const menu = focused?.querySelector("[data-menu]")?.dataset.menu;
@@ -3644,6 +3881,7 @@ function drawSessionLists() {
   results.replaceChildren();
   $("sidebar-history").hidden = !view.sidebar;
   if (view.sidebar) {
+    $("all-projects").hidden = true;
     for (const id of SECTIONS) $(id).hidden = true;
     results.hidden = true;
     drawSidebarPage(view.sidebar);
@@ -3663,6 +3901,7 @@ function drawSessionLists() {
   results.hidden = !q;
   stackHeads();
   const projects = view.overview?.projects || [];
+  $("all-projects").hidden = true;                     // shown again when the plain projects list is drawn
   if (q) {                                            // search spans both lists, including their archived sessions
     const found = view.found && view.found.q === q ? view.found : null;
     const named = found ? found.projects : projects.filter((p) => p.name.toLowerCase().includes(q) && !p.missing);
@@ -3695,10 +3934,16 @@ function drawSessionLists() {
   for (const p of shown) {
     const open = !view.folded.has(p.path);
     const box = el("section", "proj" + (open ? " open" : "") + (p.path === view.cwd ? " here" : ""));
-    box.append(projectHead(p, open));
+    box.dataset.path = p.path;
+    const head = projectHead(p, open);
+    box.append(head);
+    projectDrag(list, box, head);
     if (open) appendSessions(box, p);
     list.append(box);
   }
+  const more = (view.overview?.projects_total ?? projects.length) > shown.length
+    || Boolean(view.overview?.archived_projects_total);
+  $("all-projects").hidden = !more;                    // the same page as the archive, from the footer's icon
   const chip = $("project-switch");
   const here = projects.find((p) => p.path === view.cwd);
   chip.hidden = !here;
@@ -3707,7 +3952,6 @@ function drawSessionLists() {
     chip.title = short(here.path);
   }
   if (!projects.length) list.append(el("div", "none", "No projects yet"));
-  if ((view.overview?.projects_total ?? projects.length) > shown.length) list.append(viewAll("projects"));
   drawActivity();
   drawTitle();
   markStuck();
@@ -3850,7 +4094,7 @@ const renameSession = guard(async (id, title) => {
 
 const deleteSession = guard(async (id, title) => {
   const sure = await confirmDialog("Delete this session?", `“${title || id}”\nIt is moved to the trash folder in `
-    + "Freehand's home, not erased. The files it changed stay as they are.", "Delete", { danger: true });
+    + brandText("Freehand's home, not erased. The files it changed stay as they are."), "Delete", { danger: true });
   if (!sure) return;
   view.deleting = id;                                 // its "deleted" event is this tab's own doing
   await api(`/api/sessions/${id}/delete`, {});
@@ -3871,11 +4115,11 @@ const NEEDS_MODEL = "Connect a model to send this. Your message stays here until
 // itself again
 function welcome(still = false) {
   const box = el("div", "welcome");
-  box.append(el("div", "welcome-brand", "Freehand"));
+  box.append(el("div", "welcome-brand", BRAND));
   const ready = !view.overview || view.overview.ready;
   if (ready && $("notice").querySelector("[data-needs-model]")) notice("");   // connected: said and done
   if (!ready) {
-    box.append(el("h2", "welcome-title", "Welcome to Freehand"));
+    box.append(el("h2", "welcome-title", `Welcome to ${BRAND}`));
     // the services as Models offers them, each with its brand; one opens Models on adding it
     const setup = el("div", "setup");
     setup.append(el("p", "setup-lede", "Pick the service you have an account with to start."));
@@ -3899,7 +4143,8 @@ function welcome(still = false) {
       tile.addEventListener("click", () => connect(tab));
       tiles.append(tile);
     }
-    setup.append(tiles, el("p", "setup-note", "Freehand talks to the service directly, with your own account or key."));
+    setup.append(tiles, el("p", "setup-note",
+      brandText("Freehand talks to the service directly, with your own account or key.")));
     box.append(setup);
     return box;
   }
@@ -4284,7 +4529,8 @@ async function createSession() {
     const folder = el("div", "trust-folder");
     folder.title = err.project;
     folder.append(icon("folder"), el("span", "", short(err.project)));
-    about.append(folder, el("p", "", "Either way, commands run with your permissions: Freehand has no sandbox. "
+    about.append(folder, el("p", "", brandText("Either way, commands run with your permissions: Freehand has no ")
+      + "sandbox. "
       + "Use a container for code you do not trust."));
     const trusted = await choose("Do you trust the files in this folder?", about, [
       { value: true, label: "Yes, I trust this folder", detail: "Its AGENTS.md and project skills are loaded" },
@@ -6126,18 +6372,20 @@ const showContext = guard(async () => {
 const TABS = [["defaults", "General"], ["appearance", "Appearance"], ["shortcuts", "Shortcuts"],
               ["account", "Models"], ["context", "Context"], ["mcp", "MCP servers"], ["skills", "Skills"],
               ["usage", "Usage"], ["workspaces", "Workspaces"], ["trash", "Trash"], ["about", "About"]];
-const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: "Freehand" };
+const SETTINGS_GROUPS = { mcp: "Tools", usage: "Data", about: BRAND };
 // what each page is for, under its title: one line, in the person's terms
 const SETTINGS_HEADS = {
-  defaults: ["General", "How conversations behave, and when Freehand asks for your attention."],
+  defaults: ["General", brandText("How conversations behave, and when Freehand asks for your attention.")],
   appearance: ["Appearance", "Theme, type and spacing. The theme follows you to every window."],
   shortcuts: ["Shortcuts", "Keys for what you do most. Choose one and press the new keys."],
-  account: ["Models", "The model new conversations use, and how Freehand reaches it. Open conversations keep theirs."],
+  account: ["Models", brandText("The model new conversations use, and how Freehand reaches it. "
+    + "Open conversations keep theirs.")],
   context: ["Context", "What happens when a long conversation outgrows the model's context window."],
   mcp: ["MCP servers", "Tools from MCP servers. The model reaches them from bash with freehand mcp."],
   skills: ["Skills", "Instructions you keep for particular kinds of task, read by the model when one matches."],
   usage: ["Usage", "What your conversations cost, estimated from the tokens they used."],
-  workspaces: ["Workspaces", "Folders Freehand made so a conversation could work apart from your checkout."],
+  workspaces: ["Workspaces", brandText("Folders Freehand made so a conversation could work apart from your "
+    + "checkout.")],
   trash: ["Trash", "Deleted conversations, with their history, until you delete them for good."],
   about: ["About", ""],
 };
@@ -6514,10 +6762,10 @@ async function openSettings(tab = null, adding = null) {
       about() {
         const hero = el("div", "about-hero");
         const mark = el("img");
-        mark.src = "favicon.svg";
+        mark.src = BRAND === "Freehand" ? "favicon.svg" : "favicon-freehandt.svg";
         mark.alt = "";
         const words = el("div");
-        words.append(el("b", "", `Freehand ${data.version}`),
+        words.append(el("b", "", `${BRAND} ${data.version}`),
                      el("span", "", "One loop, one bash tool, and a transcript the model edits itself."));
         hero.append(mark, words);
         pane.append(hero, el("h3", "", "Where things are"));
@@ -6625,6 +6873,12 @@ $("settings").prepend(icon("gear"));
 const NEW_KEY = desktop ? `${MOD}N` : `⇧${MOD}O`;
 $("new").querySelector("kbd").textContent = NEW_KEY;
 if (desktop) document.documentElement.classList.add("desktop", desktop.platform === "darwin" ? "mac" : "other");
+if (BRAND !== "Freehand") {                             // the desktop product's own wordmark and mark
+  const logo = document.querySelector(".brand .logo");
+  if (logo) logo.textContent = BRAND;
+  const icon = document.querySelector('link[rel="icon"]');
+  if (icon) icon.href = "favicon-freehandt.svg";
+}
 
 // Windows and Linux have no native application menu: the same commands live in the page's own header, drawn with
 // the page's own menu component instead of the operating system's chrome. macOS keeps its conventional menu bar.
@@ -6638,8 +6892,8 @@ if (desktop && desktop.platform !== "darwin") {
   const appMenu = el("button", "icon");
   appMenu.type = "button";
   appMenu.id = "app-menu";
-  appMenu.title = "Freehand menu";
-  appMenu.setAttribute("aria-label", "Freehand menu");
+  appMenu.title = `${BRAND} menu`;
+  appMenu.setAttribute("aria-label", `${BRAND} menu`);
   appMenu.setAttribute("aria-haspopup", "menu");
   appMenu.dataset.menu = "app";
   appMenu.append(icon("menu"));
@@ -6670,7 +6924,7 @@ if (desktop && desktop.platform !== "darwin") {
     ["Reload window", () => desktop.appCommand("reload"), "", "Ctrl+R"],
     ["Developer tools", () => desktop.appCommand("devtools"), "", "Ctrl+Shift+I"],
     "-",
-    ["Quit Freehand", () => desktop.appCommand("quit")],
+    [`Quit ${BRAND}`, () => desktop.appCommand("quit")],
   ], "app-menu"));
 
   // The page is also the window's chrome: its own controls, drag area and a small system menu.
@@ -7051,15 +7305,25 @@ const addProject = guard(async (folder) => {
   if (!picked) return;
   await openFolder((await api("/api/projects", { path: picked })).path);
 });
+// A project in the archive leaves the sidebar's main list; All projects lists it again to be brought back. Its
+// folder, conversations and pins are untouched.
+const archiveProject = guard(async (p, archived = true) => {
+  await api("/api/projects", { path: p.path, archive: archived });
+  if (archived && p.path === view.cwd) await openFolder(null);
+  else await loadOverview();
+  toast(archived ? "project archived" : "project restored");
+});
 const removeProject = guard(async (p) => {
   await api("/api/projects", { path: p.path, remove: true });
   const next = sessionGroups(view.overview).find((other) => other.path !== p.path && !other.missing);
   if (p.path !== view.cwd) await loadOverview();
   else if (next) await openFolder(next.path);
-  else { toast("this is the folder Freehand was opened in: it stays"); return; }
+  else { toast(brandText("this is the folder Freehand was opened in: it stays")); return; }
   toast("removed from the sidebar; its sessions are kept");
 });
 $("add-project").addEventListener("click", () => addProject());
+$("all-projects").append(icon("overview"));
+$("all-projects").addEventListener("click", () => { if (!view.sidebar) browseSidebar("projects"); });
 $("new-conversation").addEventListener("click", newConversation);
 
 // Typing with nothing to type into (after clicking the conversation, say) writes in the message input, as chat apps
@@ -7306,8 +7570,8 @@ window.addEventListener("hashchange", () => {
   let last = Date.now();
   setInterval(() => {
     const working = sessionGroups(view.overview).some((p) => p.sessions.some((s) => s.busy));
-    if (document.hidden && !working) return;
-    if (!document.hidden && ($("sessions").contains(document.activeElement) || document.querySelector(".pop"))) return;
+    if (pageHidden() && !working) return;
+    if (!pageHidden() && ($("sessions").contains(document.activeElement) || document.querySelector(".pop"))) return;
     if (!working && Date.now() - last < 20000) return;
     last = Date.now();
     // Poll the overview, not every page the user has already scrolled through.

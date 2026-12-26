@@ -116,8 +116,9 @@ Sign in from the app, or with `freehand login`. More in [desktop/README.md](desk
 #### Windows x64
 
 The Windows preview is available from source. Install [Git for Windows](https://git-scm.com/download/win),
-[uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or later. Open PowerShell at the root of
-this repository and run:
+[uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.12 or later, and [Rust](https://rustup.rs/)
+(stable MSVC toolchain with the Visual Studio C++ build tools). Open PowerShell at the root of this repository and
+run:
 
 ```powershell
 uv sync --locked
@@ -126,7 +127,7 @@ npm ci
 npm run dist
 ```
 
-Double-click `Freehand-Beta-Setup-*.exe` in `desktop\dist` and open **Freehand** from the Start menu. The local
+Double-click `Freehandt-Beta-Setup-*.exe` in `desktop\src-tauri\target\release\bundle\nsis` and open **Freehandt** from the Start menu. The local
 installer is unsigned and includes the CLI. To try the app without installing it, run `npm start` instead of
 `npm run dist`.
 
@@ -141,12 +142,12 @@ before opening:
 xattr -cr /Applications/Freehand.app
 ```
 
-Or build it from source (Node 22.12 or later, and `freehand` from [Install](#install)):
+Or build it from source (Node 22.12 or later, Rust, and `freehand` from [Install](#install)):
 
 ```bash
 git clone https://github.com/microsoft/FreeHand.git && cd FreeHand/desktop
 npm install
-npm run app        # builds desktop/dist/mac-arm64/Freehand.app; `npm start` runs it without building
+npm start          # runs the app from source; `npm run dist` builds the installers into src-tauri/target/release/bundle/
 ```
 
 ## The idea

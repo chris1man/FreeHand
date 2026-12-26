@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Freehandt",
+  "version": "../package.json",
+  "identifier": "com.microsoft.freehand",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "Microsoft Corporation",
+    "homepage": "https://github.com/microsoft/FreeHand",
+    "copyright": "Copyright (c) Microsoft Corporation",
+    "category": "DeveloperTool",
+    "shortDescription": "A local-first AI workbench with a bundled Freehand CLI.",
+    "longDescription": "Freehand is a local-first AI workbench. The desktop app is a window around the bundled Freehand CLI and its local server; conversations, settings and credentials stay in the CLI's own folder.",
+    "resources": {
+      "../runtime/freehand": "freehand"
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "hardenedRuntime": true
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

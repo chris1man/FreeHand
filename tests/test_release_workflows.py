@@ -46,6 +46,7 @@ def test_shared_checks_cover_supported_platforms_browser_runtime_install_and_dep
     quality = job(source, "quality")
     for command in ("pyflakes src tests .github/scripts", "node --check", "uv build", "actionlint"):
         assert command in quality
+    assert "desktop/scripts/*.js desktop/ui/*.js" in quality
     browser = job(source, "browser")
     assert "--suite=browser --require-browser" in browser
     assert "os: [ubuntu-latest, macos-latest]" in browser
@@ -54,27 +55,21 @@ def test_shared_checks_cover_supported_platforms_browser_runtime_install_and_dep
     assert "--python 3.9" in job(source, "runtime-python39")
     assert 'sh install.sh' in job(source, "install-script")
     dependencies = job(source, "desktop-dependencies")
-    commands = ("npm ci", "python3 ../.github/scripts/npm_audit.py", "npm run test:build-deps", "npm run test:updates")
+    commands = ("npm ci", "python3 ../.github/scripts/npm_audit.py", "npm run test:build-deps",
+                "npm run test:release", "cargo test --locked --manifest-path src-tauri/Cargo.toml")
     positions = [dependencies.index(command) for command in commands]
     assert positions == sorted(positions)
+    assert "libwebkit2gtk-4.1-dev" in dependencies and "rustup toolchain install stable" in dependencies
     assert "--omit" not in dependencies
     assert "continue-on-error" not in source
 
 
-def test_lockfile_excludes_the_reported_vulnerable_build_dependencies():
+def test_desktop_lockfile_holds_only_the_tauri_cli_and_its_platform_binaries():
     lock = json.loads((ROOT / "desktop" / "package-lock.json").read_text())
-    seen = set()
-    for path, package in lock["packages"].items():
-        name = path.rsplit("/", 1)[-1]
-        if name not in ("minimatch", "cross-spawn"):
-            continue
-        seen.add(name)
-        version = tuple(int(part) for part in package["version"].split("."))
-        if name == "cross-spawn":
-            assert version >= (7, 1, 0), (path, version)
-        else:
-            assert version < (7, 0, 0) or version >= (11, 0, 1), (path, version)
-    assert seen == {"minimatch", "cross-spawn"}
+    names = {path.rsplit("node_modules/", 1)[-1] for path in lock["packages"] if path}
+    assert names and all(name == "@tauri-apps/cli" or name.startswith("@tauri-apps/cli-") for name in names), names
+    for gone in ("electron", "electron-builder", "electron-updater", "minimatch", "cross-spawn"):
+        assert gone not in names, gone
 
 
 def test_desktop_build_node_requirement_matches_the_toolchain_and_docs():
@@ -114,8 +109,14 @@ def test_signing_secrets_reach_only_the_macos_build_and_publish_drops_checkout_c
     assert "secrets." not in job_env                            # not to uv sync, npm ci or the tests
     build = re.search(r"(?ms)^      - name: Build self-contained CLI and installers\n(.*?)(?=^      - )", package)
     assert build
-    for name in ("MAC_CSC_LINK", "MAC_CSC_KEY_PASSWORD", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"):
-        assert f"runner.os == 'macOS' && secrets.{name}" in build.group(1)
+    for secret, variable in (("MAC_CSC_LINK", "APPLE_CERTIFICATE"),
+                             ("MAC_CSC_KEY_PASSWORD", "APPLE_CERTIFICATE_PASSWORD"),
+                             ("APPLE_API_ISSUER", "APPLE_API_ISSUER")):
+        assert f"{variable}: ${{{{ runner.os == 'macOS' && secrets.{secret} || '' }}}}" in build.group(1)
+    required = re.search(r"(?ms)^      - name: Require macOS signing credentials\n(.*?)(?=^      - )", package)
+    assert required
+    for secret in ("MAC_CSC_LINK", "MAC_CSC_KEY_PASSWORD", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"):
+        assert f"secrets.{secret}" in required.group(1)
     assert package.index("npm ci") < package.index("secrets.MAC_CSC_LINK")
     publish = job(source, "publish")
     checkout = publish.split("- uses: actions/checkout", 1)[1].split("- ", 1)[0]
@@ -123,15 +124,21 @@ def test_signing_secrets_reach_only_the_macos_build_and_publish_drops_checkout_c
     assert "npm ci --ignore-scripts" in publish
 
 
-def test_desktop_main_ipc_handlers_validate_trusted_sender():
-    main = (ROOT / "desktop" / "main.js").read_text(encoding="utf-8")
-    blocks = re.findall(r"(?ms)^ipcMain\.(?:handle|on)\(\"([^\"]+)\",(.*?)(?=^\}\);|(?<=\);\n)|\Z)", main)
-    assert blocks
-    for channel, body in blocks:
-        if channel.startswith("notice-"):
-            assert "event.sender" in body, channel
-        else:
-            assert "trusted(event)" in body or "assertTrusted(event)" in body, channel
+def test_only_the_local_service_page_may_reach_the_shell_commands():
+    folder = ROOT / "desktop" / "src-tauri" / "capabilities"
+    main = json.loads((folder / "main.json").read_text())
+    assert main["windows"] == ["main"] and main["remote"] == {"urls": ["http://127.0.0.1:*"]}
+    for name in ("notice", "recovery"):
+        assert "remote" not in json.loads((folder / f"{name}.json").read_text())
+    bridge = (ROOT / "desktop" / "src-tauri" / "src" / "bridge.rs").read_text(encoding="utf-8")
+    window = (ROOT / "desktop" / "src-tauri" / "src" / "window.rs").read_text(encoding="utf-8")
+    assert 'on_navigation(move |target|' in window and "service::origin_of(target.as_str()) == origin" in window
+    # the notice and recovery commands only answer their own window
+    for command in ("notice_resize", "notice_open", "notice_pointer", "recovery_choice"):
+        body = bridge.split(f"pub fn {command}(", 1)[1].split("\n}\n", 1)[0]
+        assert 'window.label() !=' in body, command
+    build = (ROOT / "desktop" / "src-tauri" / "build.rs").read_text(encoding="utf-8")
+    assert "AppManifest::new().commands(COMMANDS)" in build
 
 
 def test_one_required_result_checks_skips_and_failures_without_skipping_the_workflow():
@@ -160,7 +167,8 @@ def test_packaging_uses_validated_sources_and_smoke_tests_the_native_bundle_inst
     package = job(source, "package")
     assert "needs: checks" in package
     assert "pytest" not in package and "pyflakes" not in package
-    for command in ("npm_audit.py", "npm run test:build-deps", "npm run bundle:cli", "npx electron-builder"):
+    for command in ("npm_audit.py", "npm run test:build-deps", "npm run test:release", "npm run bundle:cli",
+                    "npx tauri build"):
         assert command in package
     # One script for every platform (Windows has no sh), and the bundle is started with a home of its own.
     assert json.loads((ROOT / "desktop" / "package.json").read_text())["scripts"]["bundle:cli"] == (
@@ -172,11 +180,8 @@ def test_packaging_uses_validated_sources_and_smoke_tests_the_native_bundle_inst
 def test_desktop_publishing_joins_all_platforms_and_never_lets_builders_upload():
     source = (WORKFLOWS / "desktop-release.yml").read_text()
     package = job(source, "package")
-    assert "--publish never" in package and "--publish always" not in source
     assert "contents: write" not in package and "GH_TOKEN" not in package
-    assert "npm run test:updates" in package
-    assert "forceCodeSigning=true" in package and "stapler validate" in package
-    assert "freehandUpdateChannel" in package and "freehandMacSigned" in package
+    assert "release-desktop.js settings" in package
     assert "options: [preview, stable]" in source and "default: preview" in source
     assert "group: desktop-release" in source and "cancel-in-progress: false" in source
     publishing = job(source, "publish")
@@ -184,48 +189,47 @@ def test_desktop_publishing_joins_all_platforms_and_never_lets_builders_upload()
     assert "if: inputs.publish" in publishing
     assert "always()" not in publishing and "continue-on-error" not in source
     assert "merge-multiple: true" not in publishing
-    assert publishing.index("release-updates.js merge") < publishing.index("release-updates.js publish")
+    assert "release-desktop.js stage" in publishing and "release-desktop.js publish" in publishing
+    assert publishing.index("release-desktop.js stage") < publishing.index("release-desktop.js publish")
     assert "RELEASE_COMMIT: ${{ github.sha }}" in publishing
 
 
-def test_desktop_checks_use_persisted_channel_and_rosetta_architecture():
-    source = (ROOT / "desktop/main.js").read_text(encoding="utf-8")
-    assert 'metadata.freehandUpdateChannel' in source
-    assert 'metadata.freehandMacSigned === true' in source
-    assert 'app.runningUnderARM64Translation ? "arm64" : process.arch' in source
-    assert '"package-type"' in source and 'process.env.APPIMAGE' in source
-    package = json.loads((ROOT / "desktop/package.json").read_text())
-    assert package["freehandUpdateChannel"] == "preview"
-    assert package["freehandMacSigned"] is False
-    assert package["build"]["publish"][0]["channel"] == "latest"
+def test_desktop_checks_use_the_persisted_update_channel():
+    package_json = json.loads((ROOT / "desktop/package.json").read_text())
+    assert package_json["freehandUpdateChannel"] == "preview"
+    assert package_json["freehandMacSigned"] is False
+    package = (ROOT / "desktop/src-tauri/src/package.rs").read_text(encoding="utf-8")
+    assert 'option_env!("FREEHAND_UPDATE_CHANNEL")' in package and 'get("freehandUpdateChannel")' in package
+    build = (ROOT / "desktop/src-tauri/build.rs").read_text(encoding="utf-8")
+    assert "cargo:rerun-if-env-changed=FREEHAND_UPDATE_CHANNEL" in build
+    source = (WORKFLOWS / "desktop-release.yml").read_text()
+    assert "FREEHAND_UPDATE_CHANNEL: ${{ inputs.channel }}" in source
+    updater = (ROOT / "desktop/src-tauri/src/updates.rs").read_text(encoding="utf-8")
+    assert "&crate::package::version()" in updater
 
 
 def test_linux_desktop_release_builds_and_collects_rpm_alongside_existing_formats():
     package = json.loads((ROOT / "desktop" / "package.json").read_text())
-    assert package["build"]["linux"]["target"] == ["AppImage", "deb", "rpm"]
     assert package["homepage"] == "https://github.com/microsoft/FreeHand"
-    assert package["build"]["linux"]["maintainer"] == "Microsoft Corporation"
-    assert package["build"]["publish"] == [{
-        "provider": "github", "owner": "microsoft", "repo": "FreeHand", "releaseType": "draft", "channel": "latest",
-    }]
-
+    config = json.loads((ROOT / "desktop" / "src-tauri" / "tauri.conf.json").read_text())
+    assert config["bundle"]["targets"] == "all"          # each runner bundles the formats of its own platform
+    assert config["bundle"]["publisher"] == "Microsoft Corporation"
     source = (WORKFLOWS / "desktop-release.yml").read_text()
     packaging = job(source, "package")
-    # The native Ubuntu runner is x64; the bundled CLI and Electron must have the same architecture.
+    # The native runners are x64; the bundled CLI and the shell must have the same architecture.
     assert "os: [macos-15, macos-15-intel, ubuntu-24.04]" in packaging
     linux_deps = re.search(
-        r"(?ms)^      - name: Install Linux packaging tools\n(.*?)(?=^      - )", packaging,
+        r"(?ms)^      - name: Install Linux packaging tools and Tauri dependencies\n(.*?)(?=^      - )", packaging,
     )
     assert linux_deps
     assert "if: runner.os == 'Linux'" in linux_deps.group(1)
     assert "sudo apt-get install -y --no-install-recommends rpm xz-utils" in linux_deps.group(1)
+    assert "libwebkit2gtk-4.1-dev" in linux_deps.group(1)
     assert packaging.index("Install Linux packaging tools") < packaging.index("npm run bundle:cli")
-    for suffix in ("AppImage", "deb", "rpm"):
-        assert f"            desktop/dist/*.{suffix}\n" in packaging
-    # Builders retain every configured format; only the joined job can publish.
-    assert "--publish always" not in source
-    assert "release-updates.js publish" in job(source, "publish")
-    assert "npx electron-builder --publish never $extra" in packaging
+    for suffix in ("dmg", "deb", "rpm", "appimage"):
+        assert f"            desktop/src-tauri/target/release/bundle/{suffix}/*." in packaging
+    assert "npx tauri build" in packaging and "electron-builder" not in source
+    assert "release-desktop.js publish" in job(source, "publish")
 
 
 def test_windows_install_and_browser_are_part_of_the_required_jobs():
@@ -241,22 +245,27 @@ def test_windows_install_and_browser_are_part_of_the_required_jobs():
 
 def test_local_windows_desktop_builds_are_not_published_by_the_release_workflows():
     workflow = (WORKFLOWS / 'desktop-release.yml').read_text()
-    merger = (ROOT / 'desktop/scripts/release-updates.js').read_text(encoding='utf-8')
-    assert 'windows-' not in workflow and '.exe' not in workflow
-    assert 'Freehand-Setup-' not in merger and '.exe' not in merger
+    publisher = (ROOT / 'desktop/scripts/release-desktop.js').read_text(encoding='utf-8')
+    assert 'windows-' not in workflow and '.exe' not in workflow      # the release matrix has no Windows runner
+    assert 'Freehand-Beta-Setup-' not in publisher                     # local build names never reach a release as-is
+    assert 'Freehand-Setup-${version}.exe' in publisher                # a Windows installer is optional and renamed
     data = json.loads((ROOT / 'desktop/package.json').read_text())
-    assert '--publish never' in data['scripts']['dist']
-    assert data['build']['win']['publish'] is None
-    assert 'Beta' in data['build']['nsis']['artifactName']
-    assert 'install.ps1' not in (WORKFLOWS / 'release.yml').read_text()
+    assert 'tauri build' in data['scripts']['dist'] and 'name-installer.js' in data['scripts']['dist']
+    assert "install.ps1" not in (WORKFLOWS / "release.yml").read_text()
 
 
 def test_cross_platform_smoke_uses_an_isolated_home():
-    manifest = json.loads((ROOT / 'desktop/package.json').read_text())
-    assert manifest['scripts']['smoke'] == 'node scripts/smoke.js'
-    main = (ROOT / 'desktop/main.js').read_text(encoding='utf-8')
-    assert 'process.env.FREEHAND_HOME = path.join(profile,' in main
-    assert 'await callService("/api/shutdown", {})' in main.split('if (SMOKE) {', 1)[1].split('if (!SMOKE)')[0]
+    manifest = json.loads((ROOT / "desktop/package.json").read_text())
+    assert manifest["scripts"]["smoke"] == "node scripts/smoke.js"
+    smoke = (ROOT / "desktop/scripts/smoke.js").read_text(encoding="utf-8")
+    assert 'FREEHAND_DESKTOP_SMOKE: "1"' in smoke and "freehand-desktop" in smoke
+    shell = (ROOT / "desktop/src-tauri/src/lib.rs").read_text(encoding="utf-8")
+    assert 'std::env::set_var("FREEHAND_HOME", profile.join("home"))' in shell
+    assert 'std::env::set_var("FREEHAND_DESKTOP_USER_DATA", &profile)' in shell
+    window = (ROOT / "desktop/src-tauri/src/window.rs").read_text(encoding="utf-8")
+    module = window.split("pub mod smoke {", 1)[1]
+    assert 'service::call_service(&address, "/api/shutdown"' in module
+    assert "app.exit(if passed && stopped { 0 } else { 1 })" in module
 
 
 def test_every_install_guide_distinguishes_the_windows_preview_from_the_existing_wheel():

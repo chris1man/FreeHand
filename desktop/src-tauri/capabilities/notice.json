@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notice",
+  "description": "The notice card's page hears new notices and says whether it has cards, whether the pointer is over one and what was clicked; nothing more.",
+  "windows": ["notice"],
+  "permissions": [
+    "core:event:default",
+    "allow-notice-resize",
+    "allow-notice-open",
+    "allow-notice-pointer"
+  ]
+}

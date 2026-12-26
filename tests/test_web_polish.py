@@ -591,16 +591,217 @@ def test_a_project_shows_a_closed_folder_when_folded_and_an_open_one_when_open(p
       drawSessions();
     })()""")
     marks = "[...document.querySelectorAll('#project-list .proj-head')].map(h => " \
-            "[h.querySelector('.name').textContent, h.firstElementChild.querySelector('path').getAttribute('d')])"
+            "[h.querySelector('.name').textContent, h.querySelector('.fold-mark path').getAttribute('d')])"
     opened, closed = page.eval("[ICONS.folderOpen, ICONS.folder]")
     assert page.eval(marks) == [["app", opened], ["site", closed]]
-    assert page.eval("document.querySelector('#project-list .proj-head').firstElementChild"
-                     ".classList.contains('fold-mark')")
+    assert page.eval("Boolean(document.querySelector('#project-list .proj-head .fold-mark'))")
     ui.click(page, "#project-list .proj-head")                  # folding it closes the folder
     assert page.eval(marks) == [["app", closed], ["site", closed]]
     ui.click(page, "#project-list .proj-head")
     assert page.eval(marks)[0] == ["app", opened]
 
+
+
+def test_projects_are_put_in_the_person_s_own_order_by_dragging_or_the_menu(page):
+    page.eval("""(() => {
+      view.overview.projects = ["alpha", "beta", "gamma"].map((name) => ({ path: `/work/${name}`, name,
+        sessions: [], count: 0, missing: false, archived: 0 }));
+      view.cwd = null;
+      window.orderPosts = []; window.plainApi = api;
+      api = async (path, body) => {
+        if (path === "/api/projects" && body?.order) { orderPosts.push(body.order); return { order: body.order }; }
+        return plainApi(path, body);
+      };
+      drawSessions();
+    })()""")
+    names = "[...document.querySelectorAll('#project-list .proj-head .name')].map(n => n.textContent)"
+    assert page.eval(names) == ["alpha", "beta", "gamma"]
+    # drag gamma's head above alpha: the whole project goes there, conversations and all
+    start = page.eval("(() => { const r = document.querySelectorAll('#project-list .proj-head')[2]"
+                      ".getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()")
+    top = page.eval("document.querySelectorAll('#project-list .proj-head')[0].getBoundingClientRect().top + 4")
+    page.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": start[0], "y": start[1]})
+    page.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": start[0], "y": start[1],
+                                           "button": "left", "clickCount": 1})
+    page.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": start[0], "y": start[1] - 12})
+    page.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": start[0], "y": top})
+    page.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": start[0], "y": top,
+                                           "button": "left", "clickCount": 1})
+    page.wait_for("orderPosts.length === 1")
+    assert page.eval(names) == ["gamma", "alpha", "beta"]
+    assert page.eval("orderPosts[0]") == ["/work/gamma", "/work/alpha", "/work/beta"]
+    assert page.eval("document.querySelectorAll('#project-list .proj.dragging').length") == 0
+    assert page.eval("view.folded.size") == 0                          # a drag does not fold the project it moved
+    # the same order from the project's menu: Move down on gamma, then Move up on beta
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Move down').click()")
+    page.wait_for("orderPosts.length === 2")
+    assert page.eval(names) == ["alpha", "gamma", "beta"]
+    assert page.eval("orderPosts[1]") == ["/work/alpha", "/work/gamma", "/work/beta"]
+    page.eval("document.querySelectorAll('#project-list .proj-head [data-menu]')[2].click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Move up').click()")
+    page.wait_for("orderPosts.length === 3")
+    assert page.eval(names) == ["alpha", "beta", "gamma"]
+    assert page.eval("orderPosts[2]") == ["/work/alpha", "/work/beta", "/work/gamma"]
+
+
+def test_the_composer_shows_this_session_s_spend_and_opens_its_report(page):
+    page.eval("""setState({id: 's1', title: 'Fix the rates', cwd: '/work', busy: false, model: 'gpt-6-astra',
+      reasoning_effort: 'high', context_tokens: 12000, context_window: 200000, cost: '$0.42',
+      usage: {input: 12000, cached: 9000, cache_write: 1500, output: 3456, reasoning: 800, cost: 0.42,
+              cost_known: true, plan: false, calls: 14, tools: 22, commands: 9, edits: 1}})""")
+    chip = "$('hint-usage')"
+    page.wait_for(f"!{chip}.hidden")
+    assert page.eval(f"{chip}.textContent") == "$0.42 · 15.5K tokens"
+    assert page.eval(f"{chip}.getAttribute('aria-haspopup')") == "dialog"
+    ui.click(page, "#hint-usage")
+    page.wait_for("Boolean(document.querySelector('.pop.usage-report'))")
+    rows = ("Object.fromEntries([...document.querySelectorAll('.pop.usage-report .usage-row')]"
+            ".map(r => [r.querySelector('dt').textContent, r.querySelector('dd').textContent]))")
+    assert page.eval(rows) == {"Cost": "$0.42", "Input tokens": "12,000", "Cached input": "9,000 · 75%",
+                               "Cache write": "1,500", "Output tokens": "3,456", "Reasoning": "800",
+                               "Model calls": "14", "Tool calls": "22", "Bash commands": "9", "Context edits": "1",
+                               "Context": "12,000 / 200,000 · 6%"}
+    assert page.eval("document.querySelector('.pop.usage-report .usage-report-head b').textContent") == \
+        "Session usage"
+    assert page.eval("document.querySelector('.pop.usage-report .usage-model').textContent") == \
+        "gpt-6-astra · high"
+    assert page.eval("document.querySelector('.pop.usage-report .usage-note').textContent") == \
+        "Local session estimates, not a provider bill or remaining subscription quota."
+    # above the hint line and inside the window
+    assert page.eval("(() => { const p = document.querySelector('.pop.usage-report').getBoundingClientRect(), "
+                     "h = $('hint-usage').getBoundingClientRect(); "
+                     "return [p.top >= 0, p.bottom <= h.top + 1, p.right <= innerWidth, p.bottom > innerHeight * 0.5]; })()"
+                     ) == [True, True, True, True]
+    # Esc closes it and gives focus back to the chip; a click on the chip again closes it too
+    ui.key(page, "Escape")
+    page.wait_for("!document.querySelector('.pop.usage-report')")
+    assert page.eval("document.activeElement === $('hint-usage')")
+    ui.click(page, "#hint-usage")
+    page.wait_for("Boolean(document.querySelector('.pop.usage-report'))")
+    ui.click(page, "#hint-usage")
+    page.wait_for("!document.querySelector('.pop.usage-report')")
+    # a plan's cost reads as at API prices; a price the service does not know says so; no usage, no chip
+    page.eval("setState({...view.state, usage: {...view.state.usage, plan: true}})")
+    page.wait_for(f"{chip}.textContent === '≈$0.42 · 15.5K tokens'")
+    ui.click(page, "#hint-usage")
+    page.wait_for("Boolean(document.querySelector('.pop.usage-report'))")
+    assert page.eval(rows)["Cost"] == "≈$0.42 at API prices"
+    page.eval("closeMenus()")
+    page.eval("setState({...view.state, usage: {...view.state.usage, plan: false, cost_known: false}})")
+    page.wait_for(f"{chip}.textContent === '15.5K tokens'")
+    ui.click(page, "#hint-usage")
+    page.wait_for("Boolean(document.querySelector('.pop.usage-report'))")
+    assert page.eval(rows)["Cost"] == "Unknown"
+    page.eval("closeMenus()")
+    page.eval("setState({...view.state, usage: {input: 0, cached: 0, cache_write: 0, output: 0, reasoning: 0, "
+              "cost: 0, cost_known: true, plan: false, calls: 0, tools: 0, commands: 0, edits: 0}})")
+    page.wait_for(f"{chip}.hidden")
+    # in Chinese the chip's words and the report's labels are Chinese
+    page.eval("""setState({...view.state, usage: {input: 12000, cached: 9000, cache_write: 0, output: 300, reasoning: 0,
+      cost: 0.42, cost_known: true, plan: false, calls: 2, tools: 0, commands: 0, edits: 0}})""")
+    page.eval("freehandLanguage('zh')")
+    page.wait_for(f"{chip}.textContent === '$0.42 · 12.3K tokens'")
+    ui.click(page, "#hint-usage")
+    page.wait_for("Boolean(document.querySelector('.pop.usage-report'))")
+    page.wait_for("document.querySelector('.pop.usage-report .usage-report-head b').textContent === '会话用量'")
+    assert page.eval("[...document.querySelectorAll('.pop.usage-report .usage-row dt')].map(n => n.textContent)") \
+        == ["费用", "输入 tokens", "缓存命中", "输出 tokens", "模型调用", "上下文"]
+    page.eval("closeMenus(); freehandLanguage('en')")
+
+
+def test_a_project_can_be_archived_from_its_menu_and_restored_from_all_projects(page):
+    page.eval("""(() => {
+      view.overview.projects = [{path: '/work/alpha', name: 'alpha', sessions: [], count: 0, missing: false,
+        archived: 0, project_archived: false}];
+      view.cwd = null;
+      window.archivePosts = []; window.plainApi = api;
+      api = async (path, body) => {
+        if (path === "/api/projects" && body && "archive" in body) { archivePosts.push(body); return { path: body.path }; }
+        return plainApi(path, body);
+      };
+      drawSessions();
+    })()""")
+    items = "[...document.querySelectorAll('.pop button')].map(b => b.textContent)"
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert "Archive project" in page.eval(items) and "Unarchive project" not in page.eval(items)
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Archive project').click()")
+    page.wait_for("archivePosts.length === 1")
+    assert page.eval("archivePosts[0]") == {"path": "/work/alpha", "archive": True}
+    page.wait_for("$('toasts').textContent.includes('Project archived')")
+    # All projects lists the archive under its own heading, its menu brings the project back
+    page.eval("""(() => {
+      view.sidebar = { kind: 'projects', group: null, parent: null, scroll: 0, query: '', total: 2,
+        rows: [{path: '/work/beta', name: 'beta', count: 0, project_archived: false},
+               {path: '/work/alpha', name: 'alpha', count: 0, project_archived: true}] };
+      drawSessions();
+    })()""")
+    assert page.eval("[...document.querySelectorAll('#history-list .period')].map(n => n.textContent)") == \
+        ["Recently active", "Archived"]
+    page.eval("document.querySelectorAll('#history-list .proj-head [data-menu]')[1].click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert "Unarchive project" in page.eval(items) and "Archive project" not in page.eval(items)
+    page.eval("[...document.querySelectorAll('.pop button')].find(b => b.textContent === 'Unarchive project').click()")
+    page.wait_for("archivePosts.length === 2")
+    assert page.eval("archivePosts[1]") == {"path": "/work/alpha", "archive": False}
+    page.eval("view.sidebar = null; closeMenus(); drawSessions()")
+
+
+def test_a_project_colour_can_be_picked_from_its_menu_and_reset_to_the_default(page):
+    page.eval("""(() => {
+      view.overview.projects = [{path: '/work/alpha', name: 'alpha', sessions: [], count: 0, missing: false,
+        archived: 0, project_archived: false}];
+      view.cwd = null;
+      drawSessions();
+    })()""")
+    dot = "document.querySelector('#project-list .proj-head .proj-dot')"
+    before = page.eval(f"getComputedStyle({dot}).backgroundColor")
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert page.eval("document.querySelectorAll('.pop .proj-colours .swatch').length") == 8
+    assert page.eval("document.querySelectorAll('.pop .proj-colours .swatch.on').length") == 1
+    assert page.eval("document.querySelector('.pop .proj-colours .swatch.auto').classList.contains('on')")
+    page.eval("""(() => {
+      [...document.querySelectorAll('.pop .proj-colours .swatch:not(.auto)')]
+        .find(b => b.style.getPropertyValue('--sw').trim() === '#3b82f6').click();
+    })()""")
+    page.wait_for("!document.querySelector('.pop')")
+    assert page.eval(f"getComputedStyle({dot}).backgroundColor") == "rgb(59, 130, 246)"
+    assert page.eval("JSON.parse(localStorage.getItem('freehand.projectColors'))['/work/alpha']") == "#3b82f6"
+    # the menu shows the picked colour; Default colour goes back to the one the path gives
+    page.eval("document.querySelector('#project-list .proj-head [data-menu]').click()")
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    assert page.eval("[...document.querySelectorAll('.pop .proj-colours .swatch.on')]"
+                     ".map(b => b.style.getPropertyValue('--sw').trim())") == ["#3b82f6"]
+    page.eval("document.querySelector('.pop .proj-colours .swatch.auto').click()")
+    page.wait_for("!document.querySelector('.pop')")
+    assert page.eval(f"getComputedStyle({dot}).backgroundColor") == before
+    assert page.eval("JSON.parse(localStorage.getItem('freehand.projectColors'))['/work/alpha'] === undefined")
+
+
+def test_the_all_projects_page_opens_from_a_sidebar_footer_icon(page):
+    page.eval("""(() => {
+      view.overview.projects = Array.from({length: 6}, (_, i) => ({path: '/work/p' + i, name: 'p' + i,
+        sessions: [], count: 0, missing: false, archived: 0, project_archived: false}));
+      view.overview.projects_total = 6;
+      view.cwd = null;
+      drawSessions();
+    })()""")
+    assert page.eval("document.querySelector('#project-list .all') === null")
+    assert page.eval("!$('all-projects').hidden")
+    assert page.eval("$('all-projects').getAttribute('aria-label')") == "All projects"
+    page.eval("$('all-projects').click()")
+    page.wait_for("Boolean(view.sidebar) && view.sidebar.kind === 'projects'")
+    page.wait_for("$('all-projects').hidden")
+    page.eval("$('history-back').click()")
+    page.wait_for("view.sidebar === null && !$('all-projects').hidden")
+    # four projects or fewer with an empty archive leave the footer plain
+    page.eval("view.overview.projects = view.overview.projects.slice(0, 4); view.overview.projects_total = 4; "
+              "view.overview.archived_projects_total = 0; drawSessions()")
+    assert page.eval("$('all-projects').hidden")
 
 def test_a_menu_opened_while_the_new_session_page_is_drawn_again_stays_open(page):
     # A project chosen draws the page at once and again when it has loaded; a menu opened in between stays open.
