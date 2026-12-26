@@ -100,6 +100,17 @@ def test_a_minimized_window_tells_the_page_so_the_sidebar_ring_rests():
     assert "!pageHidden() && onScreen" in page and "pageHidden() && !working" in page
 
 
+def test_the_notice_window_is_created_from_another_thread_so_ipc_keeps_answering():
+    notices = desktop_source("notices.rs")
+    show = notices.split("pub fn show")[1].split("\n}\n")[0]
+    # notify runs on the main thread; building a WebView2 window inside that event-loop callback left the second
+    # webview waiting forever for WebView2 and froze every later IPC call of the page. A thread of its own asks
+    # the main thread to open it, the way the main window is opened.
+    assert "std::thread::spawn" in show
+    assert "crate::window::on_main(" in show
+    assert "app.run_on_main_thread" not in show
+
+
 def test_russian_is_a_full_optional_ui_language():
     i18n = (ROOT / "src/freehand/web/i18n.js").read_text(encoding="utf-8")
     workbench = (ROOT / "src/freehand/web/workbench.js").read_text(encoding="utf-8")

@@ -34,10 +34,17 @@ pub fn show(app: &AppHandle, note: Note) {
         return;
     }
     PENDING.lock().unwrap().push(note);
+    // Created from a thread of its own through run_on_main_thread, like the main window: creating a WebView2
+    // window from inside the event loop callback (the notify command runs on the main thread) left the second
+    // webview's creation waiting forever for WebView2, which froze every later IPC call of the page.
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if let Err(error) = open(&handle) {
-            eprintln!("The notice window could not be opened: {error}");
+    std::thread::spawn(move || {
+        let outer = handle.clone();
+        let opened = crate::window::on_main(&outer, move || open(&handle));
+        match opened {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => eprintln!("The notice window could not be opened: {error}"),
+            Err(error) => eprintln!("The notice window could not be opened: {error}"),
         }
     });
 }
