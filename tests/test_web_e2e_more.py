@@ -472,9 +472,11 @@ def test_the_sidebar_lists_every_project_and_session_and_search_finds_projects(t
     try:
         page.set_viewport(1280, 540)
         assert page.eval("document.querySelector('#conversations h2').textContent") == "Conversations"
-        assert page.eval("document.querySelectorAll('#sessions .proj').length") == 4
+        # every project is in the sidebar, not only the recently used few (the folder looked at is one of them)
+        assert page.eval("document.querySelectorAll('#sessions .proj').length") == server.MAX_LISTED + 3
         assert page.eval("document.querySelectorAll('#project-list .proj.here .row').length") == 6
-        assert page.eval("document.querySelectorAll('#project-list .proj .all').length") == 1
+        # both the folder looked at (7 sessions) and proj-00 (a full page of them) show their View all sessions
+        assert page.eval("document.querySelectorAll('#project-list .proj .all').length") == 2
         page.eval("document.querySelector('#project-list .proj.here .all').click()")
         page.wait_for("document.querySelectorAll('#history-list .row').length === 7")
         assert page.eval("document.querySelector('#history-list .period').textContent") == "Earlier"
@@ -483,7 +485,7 @@ def test_the_sidebar_lists_every_project_and_session_and_search_finds_projects(t
         page.eval("$('sessions').scrollTop = $('sessions').scrollHeight")
         top = page.eval("$('sessions').scrollTop")
         assert top > 0
-        assert page.eval("document.querySelector('#project-list .all') === null")   # no text row under the list
+        assert page.eval("document.querySelector('#project-list > .all') === null")  # no text row under the list
         assert page.eval("!$('all-projects').hidden")
         page.eval("$('all-projects').click()")
         rows = "document.querySelectorAll('#history-list .row')"

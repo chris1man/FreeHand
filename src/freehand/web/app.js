@@ -3395,14 +3395,22 @@ function initSideRing() {
 initSideRing();
 
 // ---- the sidebar --------------------------------------------------------------------------------------------------
+let projectsLimit = 0;                     // how many projects the sidebar asked for, once it knew there were more
+
 async function loadOverview(cwd, current = () => true, refreshSidebar = true) {
   const req = (loadOverview.req = (loadOverview.req || 0) + 1);
   const where = cwd === undefined ? view.cwd : cwd;
   const query = new URLSearchParams();
   if (where === null) query.set("no_project", "1");
   else if (where) query.set("cwd", where);
+  if (projectsLimit) query.set("projects", String(projectsLimit));    // the sidebar lists every project
   const data = await api("/api/state" + (String(query) ? `?${query}` : ""));
   if (req !== loadOverview.req || !current()) return data;
+  if (!projectsLimit && (data.projects_total || 0) > (data.projects?.length || 0)) {
+    // the server sends the first page of projects; the sidebar wants all of them, archived ones left out
+    projectsLimit = data.projects_total;
+    return loadOverview(cwd, current, refreshSidebar);
+  }
   noticeFinished(data);
   if (view.cwd !== data.cwd) loadCommands(data.cwd);
   const previousName = pickerName();
@@ -3465,7 +3473,7 @@ async function loadCommands(cwd = view.cwd) {
   }
 }
 
-const RECENT = { conversations: 3, sessions: 6, projects: 4 };
+const RECENT = { conversations: 3, sessions: 6 };
 
 // Which sessions the person has seen finished, kept in this browser: a session that ends while they are elsewhere
 // gets a green dot until they open it. One met for the first time counts as seen as it is.
@@ -3930,8 +3938,7 @@ function drawSessionLists() {
   for (const s of orderSessions(pinned)) pinnedList.append(sessionRow(s, s.project));
   if (!none) appendSessions(conversations, loose);
   drawConversationDot();
-  const shown = recent(projects, RECENT.projects, (p) => p.path === view.cwd);
-  for (const p of shown) {
+  for (const p of projects) {                            // every project, not just the recently used few
     const open = !view.folded.has(p.path);
     const box = el("section", "proj" + (open ? " open" : "") + (p.path === view.cwd ? " here" : ""));
     box.dataset.path = p.path;
@@ -3941,9 +3948,7 @@ function drawSessionLists() {
     if (open) appendSessions(box, p);
     list.append(box);
   }
-  const more = (view.overview?.projects_total ?? projects.length) > shown.length
-    || Boolean(view.overview?.archived_projects_total);
-  $("all-projects").hidden = !more;                    // the same page as the archive, from the footer's icon
+  $("all-projects").hidden = false;                    // All projects: the archive, and a search over every project
   const chip = $("project-switch");
   const here = projects.find((p) => p.path === view.cwd);
   chip.hidden = !here;

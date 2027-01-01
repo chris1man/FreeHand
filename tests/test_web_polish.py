@@ -790,6 +790,8 @@ def test_the_all_projects_page_opens_from_a_sidebar_footer_icon(page):
       view.cwd = null;
       drawSessions();
     })()""")
+    # the sidebar lists every project, not only the four used most recently
+    assert page.eval("document.querySelectorAll('#project-list .proj').length") == 6
     assert page.eval("document.querySelector('#project-list .all') === null")
     assert page.eval("!$('all-projects').hidden")
     assert page.eval("$('all-projects').getAttribute('aria-label')") == "All projects"
@@ -798,10 +800,6 @@ def test_the_all_projects_page_opens_from_a_sidebar_footer_icon(page):
     page.wait_for("$('all-projects').hidden")
     page.eval("$('history-back').click()")
     page.wait_for("view.sidebar === null && !$('all-projects').hidden")
-    # four projects or fewer with an empty archive leave the footer plain
-    page.eval("view.overview.projects = view.overview.projects.slice(0, 4); view.overview.projects_total = 4; "
-              "view.overview.archived_projects_total = 0; drawSessions()")
-    assert page.eval("$('all-projects').hidden")
 
 def test_a_menu_opened_while_the_new_session_page_is_drawn_again_stays_open(page):
     # A project chosen draws the page at once and again when it has loaded; a menu opened in between stays open.
