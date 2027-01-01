@@ -49,9 +49,10 @@ def test_shared_checks_cover_supported_platforms_browser_runtime_install_and_dep
     assert "desktop/scripts/*.js desktop/ui/*.js" in quality
     browser = job(source, "browser")
     assert "--suite=browser --require-browser" in browser
-    assert "os: [ubuntu-latest, macos-latest]" in browser
-    assert "shard: [1, 2, 3]" in browser
-    assert "--shard=${{ matrix.shard }}/3" in browser
+    assert "{os: ubuntu-latest, shard: 1, total: 3}" in browser
+    assert "{os: macos-latest, shard: 1, total: 4}" in browser
+    assert "{os: windows-latest, shard: 1, total: 1}" in browser
+    assert "--shard=${{ matrix.shard }}/${{ matrix.total }}" in browser
     assert "--python 3.9" in job(source, "runtime-python39")
     assert 'sh install.sh' in job(source, "install-script")
     dependencies = job(source, "desktop-dependencies")

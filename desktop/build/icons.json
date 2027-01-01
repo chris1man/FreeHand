@@ -8,5 +8,21 @@
     "desktop/build/icon-freehandt-mac.png": "b52b3270d7f6d0f4e9db5d8a376fc95f83d44ffffaede5f8984281e39bc8bb14"
   },
   "size": 1024,
-  "mac_tile": 824
+  "mac_tile": 824,
+  "disk_image": {
+    "sha256": {
+      "src/freehand/web/welcome-tagline.svg": "edc52af24126743dea7ab6686466ec1f815285046dd207f742832f422d069116",
+      "desktop/build/dmg-background.tiff": "c65607a8cfce53bc2fafd816d150e7ec11d291c41d3c5704c63bdb558648a1ba"
+    },
+    "window": [
+      640,
+      440
+    ],
+    "slogan": {
+      "left": 126,
+      "top": 48,
+      "width": 388,
+      "height": 54
+    }
+  }
 }

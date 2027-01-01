@@ -114,17 +114,13 @@ def test_the_notice_window_is_created_from_another_thread_so_ipc_keeps_answering
 def test_russian_is_a_full_optional_ui_language():
     i18n = (ROOT / "src/freehand/web/i18n.js").read_text(encoding="utf-8")
     workbench = (ROOT / "src/freehand/web/workbench.js").read_text(encoding="utf-8")
-    assert "const ru = {" in i18n and "const ruPatterns = [" in i18n
-    assert 'language === "ru" ? ru : zh' in i18n
-    assert 'value === "ru" ? "ru" : "en"' in i18n
-    assert '["ru", "Русский"]' in workbench
-    assert 'prefs.language === "ru" ? "ru" : "en"' in workbench
-    assert 'window.freehandTranslate = translate;' in i18n
-    assert 'window.freehandTranslate?.(en) || en' in workbench
-    suggestions = (ROOT / "src/freehand/web/suggestions.js").read_text(encoding="utf-8")
-    assert 'window.freehandTranslate?.("Ask anything, or describe a task")' in suggestions
-    app = (ROOT / "src/freehand/web/app.js").read_text(encoding="utf-8")
-    assert 'window.freehandTranslate?.("New conversation")' in app
+    ru = (ROOT / "src/freehand/web/locale-ru.js").read_text(encoding="utf-8")
+    assert '["ru", "Русский"]' in i18n
+    assert "locale-${code}.js" in i18n                       # every language is its own pack, loaded on choice
+    assert '"Archive project": "Архивировать проект"' in ru   # our project menus speak Russian too
+    assert '"Welcome to Freehand": "Добро пожаловать в Freehand"' in ru
+    assert "const { languages, tr } = window.freehandI18n;" in workbench
+    assert "window.freehandTranslate = (source) => (messages ? translate(source) : null);" in i18n
 
 
 def test_local_style_has_no_splash_and_a_plain_f_icon():
@@ -156,7 +152,7 @@ def test_settings_lists_and_controls_follow_the_theme_and_line_up():
     assert ('dialog.settings :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"],\n'
             '  input[type="search"]) {\n'
             '  width: 280px; max-width: 100%; height: var(--set-h); margin: 0; padding: 0 12px; flex: none;') in css
-    assert "align-items: center; justify-content: flex-end;" in workbench_css
+    assert "dialog.settings .card.conn-sub .model-list-tools { flex: 1 0 100%; display: flex; }" in workbench_css
     # the project's colour dot keeps its size: only the name beside it takes the free space
     assert ".project-switch > span:not(.proj-dot)" in css
     assert ".project-switch > span {" not in css
