@@ -223,7 +223,9 @@ def status_rows(root: Path, names: list[str]) -> list[dict]:
 def push_target(root: Path, branch: str, names: list[str] | None = None) -> tuple[str, str] | None:
     """(remote, remote ref) a push of *branch* that has an upstream goes to: the remote Git pushes to
     (branch.<name>.pushRemote, remote.pushDefault, else its upstream's remote), and there the branch it tracks
-    when that is the upstream's remote, else the same name. Freehand pushes exactly this one refspec, so it is also
+    when that is the upstream's remote and has this branch's name (or push.default says to push to the upstream),
+    else the same name: a branch started from origin/main tracks main, and must not be pushed onto it. Freehand
+    pushes exactly this one refspec, so it is also
     what the person is shown before confirming. None without an upstream."""
     if not branch or branch.startswith("-"):
         return None
@@ -239,7 +241,9 @@ def push_target(root: Path, branch: str, names: list[str] | None = None) -> tupl
         return None
     remote = config(f"branch.{branch}.pushRemote") or config("remote.pushDefault") or upstream_remote
     merge = config(f"branch.{branch}.merge")
-    ref = merge if remote == upstream_remote and merge.startswith("refs/heads/") else f"refs/heads/{branch}"
+    own = f"refs/heads/{branch}"
+    tracked = remote == upstream_remote and merge.startswith("refs/heads/")
+    ref = merge if tracked and (merge == own or config("push.default") in ("upstream", "tracking")) else own
     return remote, ref
 
 
@@ -564,7 +568,14 @@ class Workbench:
                     pass
             return {"root": str(base), "folder": str(folder), "items": rows, "cut": len(rows) == 2000}
         if action == "git":
-            return git_status(cwd)
+            try:
+                return git_status(cwd)
+            except WorkbenchError:
+                # A folder outside any repository is an ordinary place to talk: the page says so, where Git's own
+                # "fatal: not a git repository" read as something broken that trying again might mend.
+                if not shutil.which(session.GIT[0]) or session.git_root(cwd) is not None:
+                    raise
+                return {"repo": False}
         if action == "git-commit":
             revision = data.get("commit", "")
             require(isinstance(revision, str) and re.fullmatch(r"[a-fA-F0-9]{4,64}", revision), "Invalid commit ID.")
@@ -632,7 +643,16 @@ class Workbench:
             require(data.get("confirm") is True, "Confirm the installation first.")
             return limits.install(str(data.get("service") or ""))
         if action == "state":
-            return workbench_state.patch(data.get("changes"), data.get("client", ""), data.get("seq", 0))
+            result = workbench_state.patch(data.get("changes"), data.get("client", ""), data.get("seq", 0))
+            # A failed save must leave the follow-up available on the next open.
+            receipts = data.get("returns")
+            if isinstance(receipts, dict):
+                for return_id, sid in receipts.items():
+                    controller = self.hub.controllers.get(sid) if isinstance(sid, str) else None
+                    if controller is not None:
+                        with controller.lock:
+                            controller.pending_returns.pop(return_id, None)
+            return result
         if action == "restore":
             name = data.get("id")
             require(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", name), "Invalid trash entry.")
