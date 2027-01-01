@@ -3,7 +3,8 @@
 (() => {
   const T = window.FreehandTerminal;
   const zh = () => document.documentElement.lang === "zh-CN";
-  const tr = (en, cn) => (zh() && cn ? cn : en);
+  const brandText = window.freehandBrandText || ((text) => text);
+  const tr = (en, cn) => brandText(zh() && cn ? cn : en);
   let summary = null, summaryFor = "", summaryReq = 0, scripts = [], scriptsFor = "";
   let scriptsRevision = 0;
 

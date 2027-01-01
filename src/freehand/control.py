@@ -452,6 +452,13 @@ class Controller:
                 "account": self.account(), "service": ui.service_text(cfg, str(m.get("auth") or "")),
                 "context_tokens": m.get("last_context_tokens") or 0, "context_window": cfg.get("context_window"),
                 "context_share": ui.context_share(self.agent), "cost": ui.cost_text(self.agent, long=False),
+                # this session's own spend: the numbers behind the usage report in the page
+                "usage": {"input": m.get("input_tokens", 0), "cached": m.get("cached_tokens", 0),
+                          "cache_write": m.get("cache_write_tokens", 0), "output": m.get("output_tokens", 0),
+                          "reasoning": m.get("reasoning_tokens", 0), "cost": m.get("cost_usd", 0.0),
+                          "cost_known": m.get("cost_known", True), "plan": m.get("auth") == "chatgpt",
+                          "calls": m.get("model_calls", 0), "tools": m.get("tool_calls", 0),
+                          "commands": m.get("bash_calls", 0), "edits": m.get("transcript_edits", 0)},
                 "model_calls": m.get("model_calls", 0),
                 "since": self.asked_at if self.busy else self.elsewhere_since if self.elsewhere else None,
                 "steer": bool(hasattr(self.agent.provider, "steerable") and self.agent.provider.steerable(self.agent)),

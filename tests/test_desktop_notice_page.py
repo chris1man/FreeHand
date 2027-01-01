@@ -1,4 +1,4 @@
-"""The desktop notice's own page (desktop/notice.html) in Chrome, with its bridge to the app stubbed."""
+"""The desktop notice's own page (desktop/ui/notice.html) in Chrome, with its bridge to the app stubbed."""
 import json
 from pathlib import Path
 
@@ -6,7 +6,7 @@ import pytest
 
 import test_web_e2e as e2e
 
-NOTICE = (Path(__file__).parent.parent / "desktop" / "notice.html").resolve()
+NOTICE = (Path(__file__).parent.parent / "desktop" / "ui" / "notice.html").resolve()
 BRIDGE = """window.__calls = [];
 window.freehandNotice = {
   onNotice: (fn) => { window.__notice = fn; }, onClear: (fn) => { window.__clear = fn; },

@@ -16,36 +16,34 @@ The shared checks include:
   Chrome is required, so a missing browser fails rather than silently skipping the suite;
 - standard-library runtime imports on Python 3.9;
 - installation through `install.sh` on Linux and repeated `install.ps1` installation on Windows;
-- a clean desktop `npm ci`, `npm audit` (`npm_audit.py`) including build dependencies, and
-  `npm run test:build-deps` to exercise the patched build libraries, plus `npm run test:updates` for offline
-  release discovery, installation guards, real updater architecture selection, metadata merging and draft protection;
+- a clean desktop `npm ci`, `npm audit` (`npm_audit.py`), the Tauri build contracts (`npm run test:build-deps`),
+  the release script's settings, installer-set and draft-protection checks (`npm run test:release`) and the shell's
+  Rust tests (`cargo test`, state files, shortcuts, local address check, update rules and thumbnail eligibility);
 - a final result that rejects failed, cancelled, missing or unexpectedly skipped checks.
 
 Release callers always run the full shared checks, even for documentation-only release commits. The light path and
 cancellation of superseded ordinary CI runs do not bypass or cancel a release caller's checks. See [CI](ci.md).
 
 Desktop packaging does not repeat the entire source test suite after the shared checks succeed. Each native build
-runner still installs and audits its own dependencies, exercises the build libraries, builds the self-contained CLI,
-and runs that **built executable** with `--version` in an isolated home before creating the installers.
-These checks use fake model providers; they do not need model API credentials. Real-provider compatibility checks
-are a separate, optional nightly workflow and are not release gates.
+runner still installs and audits its own dependencies, exercises the build contracts and the release script, builds
+the self-contained CLI, and creates the Tauri bundles. These checks use fake model providers; they do not need model
+API credentials. Real-provider compatibility checks are a separate, optional nightly workflow and are not release
+gates.
 
 ## Desktop build dependencies
 
-Use Node 22.12 or later, as required by the current Electron toolchain.
+Use Node 22.12 or later, as required by the Tauri CLI, and a stable Rust toolchain (on Linux the Tauri system
+libraries `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev` and `patchelf`).
 
-`desktop/package-lock.json` locks cross-spawn to a patched 7.x release for
-[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
-The root `overrides` entry in `desktop/package.json` replaces only affected minimatch 7.x–11.0.0 dependencies with
-patched 11.x for [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-Older, unaffected minimatch majors are not overridden: their export shape differs from modern versions.
-
-The minimatch override crosses a major version because patched 9.x/10.x releases are not currently available.
-`npm run test:build-deps` checks electron-builder's actual inclusion/exclusion filters and the glob API used by
-`@electron/universal`, plus cross-spawn argument handling. It also checks the build configuration against the
-builder schema and validates deb/RPM package metadata through FPM. Run it after any dependency update. Remove
-the override when the upstream consumers use patched versions themselves. Do not run `npm audit fix --force` blindly:
-it can select a different electron-builder major and change packaging/signing behaviour.
+The desktop app is a Tauri 2 shell (`desktop/src-tauri/`): the npm lockfile holds only `@tauri-apps/cli` and its
+platform binaries, and the Rust crates are pinned by `desktop/src-tauri/Cargo.lock`. `npm run test:build-deps`
+checks the manifest against the Tauri config and capabilities: every command the crate registers has a permission
+granted to exactly one window, only the local service page may reach the main window's commands, and the bundled
+CLI's resource mapping, icons and webview settings are as expected. `npm run test:release` exercises the release
+settings, installer set and draft-publishing rules of `scripts/release-desktop.js`. `npm run test:desktop`
+(`cargo test --manifest-path src-tauri/Cargo.toml`) runs the shell's Rust tests: state and draft-recovery files,
+shortcut validation, the local address check, the update rules and thumbnail eligibility. Run them after any
+dependency update. Do not run `npm audit fix --force` blindly: it can select a different Tauri CLI release.
 
 `.github/scripts/npm_audit.py` runs `npm audit` and fails on every moderate or worse advisory except those in its
 `ACCEPTED` table. An exception is only for an advisory whose range covers installed code that does not contain the
@@ -59,7 +57,8 @@ cd desktop
 npm ci
 python3 ../.github/scripts/npm_audit.py
 npm run test:build-deps
-npm run test:updates
+npm run test:release
+npm run test:desktop
 ```
 
 ## Platform targets
@@ -71,8 +70,8 @@ npm run test:updates
   for RPM packaging. All three formats are kept as workflow artifacts and, when `publish` is enabled, uploaded
   to the draft GitHub release. This does not create a dnf repository. Other Linux distributions are not tested
   by this matrix; Linux ARM64 desktop packages and WSL2 desktop GUI builds are not covered.
-  Windows x64 local builds are not part of this desktop release matrix. They produce unsigned test installers,
-  not automatic update metadata.
+  Windows x64 local builds are not part of this desktop release matrix. They produce unsigned test installers
+  (`scripts/build-windows.js`, output in `desktop/src-tauri/target/release/bundle/nsis/`).
 
 A configured workflow is not evidence that a signed installer has shipped. See
 [desktop/README.md](../desktop/README.md) for signing, notarization and update-feed requirements.

@@ -42,16 +42,22 @@ def test_signature_and_original_spectrum_match_in_both_themes_and_readme():
             assert wordmark.get("stroke-linejoin") == "round"
         paths.append((mark, logo_paths[10].get("d"), logo.get("viewBox")))
     assert paths[0] == paths[1]
+    # The favicon is the plain F mark the app shows (test_local_style_has_no_splash_and_a_plain_f_icon), not the
+    # sign-in artwork above.
     icon = svg("src/freehand/web/favicon.svg")
-    assert colors(icon) == PALETTE
-    assert icon.find(NS + "path").get("fill") == "#FFFFFF"
-    assert all(rect.get("rx") == "115.2" for rect in icon.findall(NS + "rect"))
+    assert icon.get("viewBox") == "0 0 512 512"
+    (plate,) = icon.findall(NS + "rect")
+    assert plate.get("fill") == "#0B0B0C" and plate.get("rx") == "104"
+    mark = icon.find(NS + "text")
+    assert mark.text == "F" and mark.get("fill") == "#ffffff"
 
 
 def test_desktop_rasters_are_current_and_have_the_expected_canvas():
     manifest = json.loads((ROOT / "desktop/build/icons.json").read_text())
-    outputs = {"desktop/build/icon.png", "desktop/build/icon-mac.png"}
-    assert set(manifest["sha256"]) == outputs | {"src/freehand/web/favicon.svg"}
+    outputs = {"desktop/build/icon.png", "desktop/build/icon-mac.png",
+               "desktop/build/icon-freehandt.png", "desktop/build/icon-freehandt-mac.png"}
+    sources = {"src/freehand/web/favicon.svg", "src/freehand/web/favicon-freehandt.svg"}
+    assert set(manifest["sha256"]) == outputs | sources
     assert manifest["size"] == 1024 and manifest["mac_tile"] == 824
     for name, digest in manifest["sha256"].items():
         data = (ROOT / name).read_bytes()
@@ -63,10 +69,18 @@ def test_desktop_rasters_are_current_and_have_the_expected_canvas():
 
 
 def test_desktop_packages_use_the_current_icons():
-    build = json.loads((ROOT / "desktop/package.json").read_text())["build"]
-    assert build["mac"]["icon"] == "build/icon-mac.png"
-    assert build["linux"]["icon"] == "build/icon.png"
-    assert {"build/icon.png", "build/icon-mac.png"} <= set(build["files"])
+    config = json.loads((ROOT / "desktop/src-tauri/tauri.conf.json").read_text())
+    icons = config["bundle"]["icon"]
+    for needed in ("icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns",
+                   "icons/icon.ico"):
+        assert needed in icons and (ROOT / "desktop/src-tauri" / needed).is_file(), needed
+    # the installed app and the notice card draw the desktop product's own mark (the Ft monogram)
+    mark = svg("src/freehand/web/favicon-freehandt.svg")
+    assert mark.find(NS + "text").text == "Ft" and mark.find(NS + "rect").get("fill") == "#0B0B0C"
+    source = (ROOT / "desktop/build/icon-freehandt.png").read_bytes()
+    generated = (ROOT / "desktop/src-tauri/icons/icon.png").read_bytes()
+    assert generated[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", generated[16:24]) == (512, 512)
+    assert (ROOT / "desktop/ui/icon.png").read_bytes() == source
 
 
 def test_web_serves_the_same_brand_assets_that_ship_on_disk():

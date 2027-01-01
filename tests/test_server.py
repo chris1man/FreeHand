@@ -139,6 +139,12 @@ def test_a_session_is_created_run_and_read_back_through_the_api(tmp_path, client
     assert times == sorted(times) and times[0] > 1e9
     assert data["state"]["model"] == state["model"]
     assert data["state"]["title"] == "make a file" and data["state"]["model_calls"] == 2
+    # this session's own spend: the numbers the page's usage report is built from
+    usage = data["state"]["usage"]
+    assert (usage["input"], usage["cached"], usage["output"], usage["reasoning"], usage["calls"]) == \
+        (2001, 1800, 100, 40, 2)
+    assert {"input", "cached", "cache_write", "output", "reasoning", "cost", "cost_known", "plan", "calls", "tools",
+            "commands", "edits"} <= set(usage)
     status, state = client.request("/api/state")
     assert [s["id"] for s in state["sessions"]] == [sid]
     records = json.loads((session.sessions_dir() / sid / "messages.json").read_text())
@@ -737,6 +743,82 @@ def test_the_sidebar_lists_projects_with_their_sessions_and_one_is_added_and_tak
     assert client.request("/api/sessions", {"cwd": there})[0] == 200    # working there again puts it back
     assert there in [path for path, _ in listed()]
 
+
+
+def test_projects_keep_the_person_s_own_order_and_new_ones_follow_it(tmp_path, client):
+    folders = {name: tmp_path / name for name in ("alpha", "beta", "gamma")}
+    for folder in folders.values():
+        folder.mkdir()
+        session.set_trust(folder, True)
+    path = {name: str(folder.resolve()) for name, folder in folders.items()}
+    srv = FakeResponses([[say("one")], [say("two")], [say("three")]])
+    try:
+        session.save_setting("api_base", srv.url)
+        for name in folders:
+            sid = client.request("/api/sessions", {"cwd": path[name]})[1]["id"]
+            client.request(f"/api/sessions/{sid}/message", {"text": "hello"})
+            wait_until(lambda: client.request(f"/api/sessions/{sid}")[1]["history"][-1:]
+                       and not client.request(f"/api/sessions/{sid}")[1]["state"]["busy"], what="the turn to end")
+    finally:
+        srv.close()
+
+    def listed():
+        return [p["name"] for p in client.request("/api/state?no_project=1")[1]["projects"]]
+
+    assert listed() == ["gamma", "beta", "alpha"]               # without an order: the latest activity at the top
+    order = [path["beta"], path["alpha"], path["gamma"]]
+    assert client.request("/api/projects", {"order": order}) == (200, {"order": order})
+    assert listed() == ["beta", "alpha", "gamma"]               # the person's order, not the latest activity
+    pages = client.request("/api/sidebar?kind=projects&no_project=1")[1]["rows"]
+    assert [row["name"] for row in pages] == ["beta", "alpha", "gamma"]
+
+    client.request("/api/sessions", {"cwd": path["gamma"]})     # new work there: the project stays where it was put
+    assert listed() == ["beta", "alpha", "gamma"]
+
+    delta = tmp_path / "delta"
+    delta.mkdir()
+    assert client.request("/api/projects", {"path": str(delta.resolve())})[0] == 200
+    assert listed() == ["beta", "alpha", "gamma", "delta"]      # new folders come after the ordered ones
+    assert client.request("/api/projects", {"path": path["alpha"], "remove": True})[0] == 200
+    assert listed() == ["beta", "gamma", "delta"]
+    client.request("/api/projects", {"path": path["alpha"]})    # off the list took it out of the order: it follows
+    assert listed()[:2] == ["beta", "gamma"] and set(listed()[2:]) == {"alpha", "delta"}
+
+    for bad in ("beta", [1], [""], {"path": "x"}):
+        assert client.request("/api/projects", {"order": bad})[0] == 400
+    assert listed()[:2] == ["beta", "gamma"]                    # a refused order changes nothing
+
+
+def test_projects_are_archived_out_of_the_sidebar_and_restored_from_all_projects(tmp_path, client):
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    alpha.mkdir(), beta.mkdir()
+    here, there = str(alpha.resolve()), str(beta.resolve())
+    for path in (here, there):
+        assert client.request("/api/projects", {"path": path})[0] == 200
+
+    def listed():
+        state = client.request("/api/state?no_project=1")[1]
+        return [p["name"] for p in state["projects"]], state["archived_projects_total"]
+
+    assert listed() == (["beta", "alpha"], 0)
+    assert client.request("/api/projects", {"path": here, "archive": True}) == (200, {"path": here})
+    assert listed() == (["beta"], 1)
+    assert alpha.is_dir()                                       # the folder and its conversations are untouched
+    rows = client.request("/api/sidebar?kind=projects&no_project=1")[1]["rows"]
+    assert [(r["name"], r["project_archived"]) for r in rows] == [("beta", False), ("alpha", True)]
+    # looking at the archived folder keeps it in sight, marked as archived so the menu can bring it back
+    seen = client.request(f"/api/state?cwd={here}")[1]["projects"]
+    assert [p["name"] for p in seen if p["project_archived"]] == ["alpha"]
+
+    assert client.request("/api/projects", {"path": here, "archive": False}) == (200, {"path": here})
+    assert listed() == (["beta", "alpha"], 0)
+    # put away again, then the folder added by hand: adding it brings it out of the archive
+    client.request("/api/projects", {"path": here, "archive": True})
+    assert listed() == (["beta"], 1)
+    assert client.request("/api/projects", {"path": here})[0] == 200
+    assert listed() == (["alpha", "beta"], 0)
+    for bad in ("", None):
+        assert client.request("/api/projects", {"path": bad, "archive": True})[0] == 400
 
 def test_shift_enter_in_a_list_starts_the_next_item(tmp_path):
     """The composer's list continuation, run as it ships (node is not a dependency; skipped without it)."""

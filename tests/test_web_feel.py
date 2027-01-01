@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import browser_ui as ui
 import test_web_timeline as timeline
 from freehand import session as sessions
@@ -59,6 +61,8 @@ def test_a_menu_grows_from_its_control_and_a_dialog_comes_forward(page, tmp_path
 
 def test_the_sidebar_ring_runs_while_content_moves_and_rests_with_reduced_motion(page):
     page.call("Emulation.setEmulatedMedia", MOTION)
+    if not page.eval("Boolean(document.createElement('canvas').getContext('webgl'))"):
+        pytest.skip("This browser has no WebGL: the sidebar ring keeps its CSS fallback")
     canvas = "document.querySelector('#side .side-field canvas')"
     page.wait_for(f"!{canvas}.hidden", timeout=5)
     assert page.eval(f"{canvas}.width > 0 && {canvas}.height > 0")
@@ -69,6 +73,36 @@ def test_the_sidebar_ring_runs_while_content_moves_and_rests_with_reduced_motion
     page.eval(f"window.__sideRing = {canvas}.toDataURL()")
     page.eval("new Promise((done) => setTimeout(done, 150))")
     assert page.eval(f"{canvas}.toDataURL() === window.__sideRing")
+    # A minimized desktop window is not a hidden page in WebView2: the shell says so and the ring rests too.
+    page.call("Emulation.setEmulatedMedia", MOTION)
+    page.eval("window.dispatchEvent(new CustomEvent('freehand-window-visibility', { detail: false }))")
+    page.eval("new Promise((done) => setTimeout(done, 120))")
+    page.eval(f"window.__sideRing = {canvas}.toDataURL()")
+    page.eval("new Promise((done) => setTimeout(done, 150))")
+    assert page.eval(f"{canvas}.toDataURL() === window.__sideRing")
+    page.eval("window.dispatchEvent(new CustomEvent('freehand-window-visibility', { detail: true }))")
+    page.wait_for(f"{canvas}.toDataURL() !== window.__sideRing", timeout=3)
+
+
+def test_the_desktop_product_brands_the_page_freehandt(page):
+    # The desktop shell names its product over the bridge: the page's wordmarks, title, icon and translations follow.
+    page.call("Page.addScriptToEvaluateOnNewDocument", {
+        "source": "window.freehandDesktop = { product: 'Freehandt', platform: 'win32' };"})
+    page.call("Page.reload")
+    page.wait_for("typeof view !== 'undefined' && Boolean(view.overview) && Boolean(window.freehandBrand)")
+    page.eval("view.overview.ready = false; log.replaceChildren(welcome())")
+    page.wait_for("Boolean(log.querySelector('.welcome-title'))")
+    assert page.eval("log.querySelector('.welcome-brand').textContent") == "Freehandt"
+    assert page.eval("log.querySelector('.welcome-title').textContent") == "Welcome to Freehandt"
+    assert page.eval("document.querySelector('.brand .logo').textContent") == "Freehandt"
+    assert page.eval("document.title") == "Freehandt"
+    assert page.eval("document.querySelector('link[rel=icon]').getAttribute('href')") == "favicon-freehandt.svg"
+    page.eval("freehandLanguage('zh')")
+    page.wait_for("log.querySelector('.welcome-title').textContent === '欢迎使用 Freehandt'")
+    assert page.eval("log.querySelector('.welcome-brand').textContent") == "Freehandt"
+    page.eval("freehandLanguage('en')")
+    page.wait_for("log.querySelector('.welcome-title').textContent === 'Welcome to Freehandt'")
+    assert page.eval("log.querySelector('.welcome-brand').textContent") == "Freehandt"
 
 
 def test_reduced_motion_leaves_everything_still(page, tmp_path):

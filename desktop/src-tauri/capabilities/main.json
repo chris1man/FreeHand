@@ -1,0 +1,33 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The Freehand page served by the local service may use the shell's own commands.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*"]
+  },
+  "permissions": [
+    "core:event:default",
+    "allow-pick-folder",
+    "allow-last-folder",
+    "allow-window-control",
+    "allow-get-shortcuts",
+    "allow-app-command",
+    "allow-remember-folder",
+    "allow-focus-window",
+    "allow-notify",
+    "allow-attention",
+    "allow-file-thumbnail",
+    "allow-save-as",
+    "allow-restart-service",
+    "allow-save-ui-state",
+    "allow-ack-ui-state",
+    "allow-check-updates",
+    "allow-set-shortcuts",
+    "allow-window-shortcut",
+    "allow-get-window-keys",
+    "allow-window-maximized",
+    "allow-drop-files",
+    "allow-eval-result"
+  ]
+}

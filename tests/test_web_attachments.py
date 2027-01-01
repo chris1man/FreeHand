@@ -133,13 +133,16 @@ def test_cards_and_brand_copy_survive_reload_and_fit_small_windows(attachments):
     page.wait_for("typeof view !== 'undefined' && view.files.length === 2 && "
                   "Boolean(document.querySelector('.file-card-preview')?.naturalWidth)")
     assert page.eval("input.value") == ""
-    page.wait_for("Boolean(document.querySelector('.welcome-tagline img')?.naturalWidth)")
-    assert page.eval("document.querySelector('.welcome-title img').alt") == "Give the model a freehand!"
+    tagline = "document.querySelector('.welcome-tagline').textContent"
+    page.wait_for("Boolean(document.querySelector('.welcome-tagline'))")
+    assert page.eval(tagline) == "Give the model a freehand!"
     for language in ("en", "zh"):
         page.eval(f"freehandLanguage({json.dumps(language)})")
         if language == "zh":
-            assert page.eval("document.querySelector('.welcome-title img').alt") == "Give the model a freehand!"
+            page.wait_for(f"{tagline} === '放手让模型去做！'")
             assert "本地文件" in page.eval("document.querySelector('.file-card-meta').textContent")
+        else:
+            page.wait_for(f"{tagline} === 'Give the model a freehand!'")
         for width, height in [(1440, 900), (390, 844), (320, 620)]:
             page.set_viewport(width, height)
             assert page.eval("document.documentElement.scrollWidth <= innerWidth")

@@ -18,6 +18,6 @@ if (distinct.size !== 1) {
   process.exit(1);
 }
 console.log(`Building Freehand ${[...distinct][0]} for Windows x64`);
-// `dist` already builds the Windows target from package.json; no extra flag is passed to electron-builder.
+// `dist` bundles the CLI, runs `tauri build` for the host platform and names the NSIS installer.
 execFileSync("npm", ["run", "dist"], { cwd: path.join(__dirname, ".."), stdio: "inherit",
   shell: process.platform === "win32" });

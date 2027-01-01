@@ -24,8 +24,8 @@ uv run --no-project --python 3.9 python -I -c \
   "import sys; sys.path.insert(0, 'src/freehand/runtime'); import agent, providers, auth, shellenv, wsclient, calltrace"
 ```
 
-When changing `desktop/`, run `python3 ../.github/scripts/npm_audit.py`, `npm run test:build-deps`, and
-`npm run test:updates` inside `desktop/`.
+When changing `desktop/`, run `python3 ../.github/scripts/npm_audit.py`, `npm run test:build-deps`,
+`npm run test:release`, and `npm run test:desktop` (cargo test) inside `desktop/`.
 
 ## Layout
 
@@ -34,7 +34,8 @@ When changing `desktop/`, run `python3 ../.github/scripts/npm_audit.py`, `npm ru
   (`from __future__ import annotations` is what makes the type hints work).
 - `src/freehand/`: the command line and the interactive interface (prompt_toolkit, rich), Python 3.10+.
 - `src/freehand/control.py`, `server.py`, `web/`: the browser interface (`freehand web`). Standard library and plain
-  JavaScript, no build step and no dependency. `desktop/` is an Electron shell around it and holds no agent code.
+  JavaScript, no build step and no dependency. `desktop/` is a Tauri 2 shell around it (Rust in `src-tauri/`,
+  the injected bridge and the notice/recovery pages in `ui/`) and holds no agent code.
 - `src/freehand/mcp.py`: the MCP client behind `freehand mcp`. Servers are reached from bash; they are never turned
   into tools of the model.
 - `src/freehand/prompt.md`: the system prompt.

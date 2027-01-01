@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 audit = SimpleNamespace(**runpy.run_path(str(ROOT / '.github/scripts/npm_audit.py')))
 TODAY = datetime.date(2026, 12, 5)
 GLOB = 'https://github.com/advisories/GHSA-c6wh-w8c3-cv3g'
+# The reviewed-exception machinery with a fixture entry; the real list is empty since the Electron
+# toolchain left the desktop app.
+audit.ACCEPTED['GHSA-c6wh-w8c3-cv3g'] = {'package': 'glob', 'versions': {'7.2.3'}, 'expires': '2027-02-28'}
 
 
 def advisory(url, name, severity='moderate'):

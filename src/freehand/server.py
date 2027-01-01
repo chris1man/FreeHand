@@ -334,7 +334,7 @@ class Hub:
         return found
 
     def projects(self, cwd: Path | None, limit: int = MAX_LISTED, every: Any = (),
-                 found: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+                 found: list[dict[str, Any]] | None = None, with_archived: bool = False) -> list[dict[str, Any]]:
         """The sidebar's projects, each a folder with its sessions: every folder an interactive session was started
         in and every folder added by hand, less the ones taken off the list. *cwd*, the folder being looked at, is
         always there. Folders with sessions come first, the one written to last at the top (a session that is working
@@ -344,12 +344,12 @@ class Hub:
         saved = session.load_settings().get("web_projects") or {}
         rows: dict[str, list[dict[str, Any]]] = {}
         found = self.listed_sessions() if found is None else found
-        archived: dict[str, int] = {}
+        archived_sessions: dict[str, int] = {}
         for s in found:
             folder = session.project_path(s)
             if s.get("interactive") and folder:          # a worktree's conversations are listed under its project
                 if s.get("archived"):
-                    archived[folder] = archived.get(folder, 0) + 1
+                    archived_sessions[folder] = archived_sessions.get(folder, 0) + 1
                     rows.setdefault(folder, [])
                     continue
                 rows.setdefault(folder, []).append(self.row(s))
@@ -358,15 +358,27 @@ class Hub:
         fresh = [p for p in dict.fromkeys(([str(cwd)] if cwd else []) + list(reversed(saved.get("added") or [])))
                  if p not in rows and Path(p).is_dir()]
         hidden = set(saved.get("hidden") or []) - {str(cwd)}
+        archived = set(saved.get("archived") or [])
         every = set(every)
         shown = [p for p in list(rows) + fresh if p not in hidden]
+        # archived projects are off the sidebar's list unless the page asks for them (All projects) or one is being
+        # looked at right now; the folder and its sessions are untouched
+        if not with_archived:
+            shown = [p for p in shown if p not in archived or p == str(cwd)]
+        # The person's own order, when they dragged projects into one: those come in that order, and folders new
+        # to it (a project just started or added by hand) follow them in the sidebar's own order.
+        order = saved.get("order") or []
+        if order:
+            rank = {p: i for i, p in enumerate(order)}
+            shown = sorted(shown, key=lambda p: rank.get(p, len(rank)))
         # two folders of one name (~/a/proj, ~/b/proj) read as two "proj": the one above tells them apart
         names = [Path(p).name or p for p in shown]
         twice = {n for n in names if names.count(n) > 1}
         return [{"path": p, "name": f"{Path(p).parent.name}/{n}" if n in twice and Path(p).parent.name else n,
                  "missing": not Path(p).is_dir(),
                  "sessions": rows.get(p, []) if p in every else rows.get(p, [])[:MAX_LISTED],
-                 "count": len(rows.get(p, [])), "archived": archived.get(p, 0)}
+                 "count": len(rows.get(p, [])), "archived": archived_sessions.get(p, 0),
+                 "project_archived": p in archived}
                 for p, n in list(zip(shown, names))[:max(limit, 1)]]
 
     def row(self, s: dict[str, Any]) -> dict[str, Any]:
@@ -435,9 +447,34 @@ class Hub:
         saved = session.load_settings().get("web_projects") or {}
         added = [p for p in saved.get("added") or [] if p != path]
         hidden = [p for p in saved.get("hidden") or [] if p != path]
+        order = [p for p in saved.get("order") or [] if p != path]
+        archived = [p for p in saved.get("archived") or [] if p != path]
         session.save_setting("web_projects", {"added": added + [path] if listed else added,
-                                              "hidden": hidden if listed else hidden + [path]})
+                                              "hidden": hidden if listed else hidden + [path], "order": order,
+                                              "archived": archived})
         return path
+
+    def archive_project(self, raw: Any, archived: bool) -> str:
+        """Take a project off the sidebar's main list into the archive, or bring it back. Nothing in the folder,
+        its sessions or the pins is touched."""
+        path = str(raw or "")
+        if not path or len(path) > 4096:
+            raise ApiError(400, "Which folder?")
+        saved = dict(session.load_settings().get("web_projects") or {})
+        rest = [p for p in saved.get("archived") or [] if p != path]
+        saved["archived"] = rest + [path] if archived else rest
+        session.save_setting("web_projects", saved)
+        return path
+
+    def order_projects(self, raw: Any) -> list[str]:
+        """The person's own order for the sidebar's projects. Folders in it come in that order; folders not in it
+        yet (new, or added by hand) follow them in the sidebar's own order until they are placed too."""
+        if not isinstance(raw, list) or not all(isinstance(p, str) and p for p in raw) or len(raw) > 10_000:
+            raise ApiError(400, "Expected a list of project folders.")
+        saved = dict(session.load_settings().get("web_projects") or {})
+        saved["order"] = list(dict.fromkeys(raw))
+        session.save_setting("web_projects", saved)
+        return saved["order"]
 
     def found_projects(self, q: str, cwd: Path | None) -> list[dict[str, Any]]:
         """The sidebar's projects whose folder name has *q* in it, for the search to offer them."""
@@ -452,8 +489,10 @@ class Hub:
         kind = query.get("kind")
         needle = query.get("q", "").strip().casefold()
         if kind == "projects":
-            projects = self.projects(self.location(query), limit=10**6)
-            rows = [{k: p[k] for k in ("name", "path", "count", "missing", "archived")} for p in projects]
+            projects = self.projects(self.location(query), limit=10**6, with_archived=True)
+            rows = [{k: p[k] for k in ("name", "path", "count", "missing", "archived", "project_archived")}
+                    for p in projects]
+            rows.sort(key=lambda r: r["project_archived"])      # stable: the archive follows the active projects
         elif kind == "conversations" or (kind == "sessions" and query.get("path")):
             project = query["path"] if kind == "sessions" else None
             rows = [self.row(s) for s in self.listed_sessions() if s.get("interactive") and not s.get("archived")
@@ -472,6 +511,8 @@ class Hub:
         found = self.listed_sessions()
         projects = self.projects(cwd, limit=10**6, every=every, found=found)
         listed = {p["path"] for p in projects}           # a project taken off the sidebar takes its pins with it
+        archived_projects = sum(1 for p in self.projects(cwd, limit=10**6, found=found, with_archived=True)
+                                if p["project_archived"])
         loose = [s for s in found if s.get("interactive") and session.project_path(s) is None]
         archived = sum(bool(s.get("archived")) for s in loose)
         loose = sorted((self.row(s) for s in loose if not s.get("archived")), key=lambda r: not r["pinned"])
@@ -495,7 +536,8 @@ class Hub:
                 # An open conversation can still use a different connection from the new-session default.
                 "connection_names": {cid: profile["name"] for cid, profile in settings.get("connections", {}).items()
                                      if isinstance(profile, dict) and isinstance(profile.get("name"), str)},
-                "projects": projects, "projects_total": total, "pinned": pinned,
+                "projects": projects, "projects_total": total, "archived_projects_total": archived_projects,
+                "pinned": pinned,
                 "trust": session.trust(cwd) if cwd else None, "project": session.project_key(cwd) if cwd else None,
                 "efforts": session.model_efforts(fresh), "default_efforts": list(ui.EFFORTS),
                 "theme": settings.get("web_theme") or "dark",
@@ -1212,6 +1254,10 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "sessions"]:
             return {"id": hub.create(hub.location(data), data.get("worktree")).dir.name}
         if parts == ["api", "projects"]:
+            if "order" in data:
+                return {"order": hub.order_projects(data.get("order"))}
+            if "archive" in data:
+                return {"path": hub.archive_project(data.get("path"), bool(data.get("archive")))}
             return {"path": hub.list_project(data.get("path"), not data.get("remove"))}
         if parts == ["api", "settings"]:
             key, value = str(data.get("key")), data.get("value")

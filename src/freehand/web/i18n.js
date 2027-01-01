@@ -258,13 +258,21 @@
     [/^(\d+) files? changed$/, "$1 个文件有改动"], [/^(\d+) files?$/, "$1 个文件"],
     [/^(\d+) sessions?$/, "$1 个会话"], [/^(\d+)m$/, "$1 分钟"], [/^(\d+)h$/, "$1 小时"],
   ];
-  const translate = (source) => {
-    const key = source.trim();
+  // The desktop shell's product name (Freehandt in the Tauri app); the dictionaries spell the default Freehand.
+  const brand = window.freehandBrand || "Freehand";
+  const brandText = (text) => (brand === "Freehand" ? text : text.replaceAll(brand, "Freehand").replaceAll("Freehand", brand));
+  // The dictionary of the active language for a page's own (English) words, whatever the language is: update()
+  // uses it to recognise a translation it wrote earlier.
+  const lookup = (source) => {
+    const key = (brand === "Freehand" ? source : source.replaceAll(brand, "Freehand")).trim();
     const dict = language === "ru" ? ru : zh;
-    if (dict[key]) return dict[key];
-    for (const [re, to] of (language === "ru" ? ruPatterns : patterns)) if (re.test(key)) return key.replace(re, to);
+    if (dict[key]) return brandText(dict[key]);
+    for (const [re, to] of (language === "ru" ? ruPatterns : patterns)) if (re.test(key)) return brandText(key.replace(re, to));
     return null;
   };
+  // What the page's scripts ask for: the words of the active language, or nothing in English so that callers
+  // fall back to their own English text (an English page must never show a translation).
+  const translate = (source) => (language === "en" ? null : lookup(source));
   Object.assign(zh, { "No conversations yet": "还没有会话", "No sessions yet": "还没有会话", "High": "高",
     "Medium": "中", "Low": "低", "Minimal": "最低", "Max": "最高", "Extra high": "极高" });
   // What a walk through every page in Chinese still found in English: page bodies, tooltips, the pickers.
@@ -1197,6 +1205,34 @@
     "The model new conversations use, and how Freehand reaches it. Open conversations keep theirs.":
       "Модель для новых диалогов и способ подключения Freehand. Открытые диалоги сохраняют свои настройки.",
   });
+  // The session usage report beside the composer: its chip and its popup.
+  Object.assign(zh, {
+    "Session usage": "会话用量", "at API prices": "按 API 价格折算", "Unknown": "未知", "Cost": "费用",
+    "Input tokens": "输入 tokens", "Cached input": "缓存命中", "Cache write": "写入缓存",
+    "Output tokens": "输出 tokens", "Reasoning": "推理", "Model calls": "模型调用", "Tool calls": "工具调用",
+    "Bash commands": "Bash 命令", "Context edits": "上下文编辑",
+    "Local session estimates, not a provider bill or remaining subscription quota.":
+      "本地会话估算，并非服务商账单或剩余订阅额度。",
+  });
+  Object.assign(ru, {
+    "Session usage": "Использование сеанса", "at API prices": "по ценам API", "Unknown": "Неизвестно",
+    "Cost": "Стоимость", "Input tokens": "Входные токены", "Cached input": "Из кэша", "Cache write": "Запись в кэш",
+    "Output tokens": "Выходные токены", "Reasoning": "Рассуждения", "Model calls": "Вызовы модели",
+    "Tool calls": "Вызовы инструментов", "Bash commands": "Команды Bash", "Context edits": "Правки контекста",
+    "Local session estimates, not a provider bill or remaining subscription quota.":
+      "Локальная оценка сеанса, а не счёт провайдера или остаток лимита подписки.",
+  });
+  // Projects put away in the archive and brought back.
+  Object.assign(zh, {
+    "Archive project": "归档项目", "Unarchive project": "取消归档项目",
+    "project archived": "项目已归档", "project restored": "项目已恢复",
+    "Colour": "颜色", "Default colour": "默认颜色",
+  });
+  Object.assign(ru, {
+    "Archive project": "Архивировать проект", "Unarchive project": "Вернуть проект из архива",
+    "project archived": "Проект в архиве", "project restored": "Проект восстановлен",
+    "Colour": "Цвет", "Default colour": "Цвет по умолчанию",
+  });
   const ruPatterns = [
   [new RegExp("^(?:The files could not be restored: )?Cannot restore files: nested Git repository at ([\\s\\S]+)\\. The checkpoint does not contain its files or history\\. No files were changed; checkpoints were kept\\. Restore other files individually or use Git for this repository\\.$", ""), "Невозможно восстановить файл: эта операция влияет на встроенный репозиторий Git «$1». Контрольная точка не создавала резервную копию файлов и истории репозитория. Никакие файлы не были изменены, а контрольные точки сохранены. Пожалуйста, восстановите другие файлы отдельно или используйте Git для обработки этого репозитория."],
   [new RegExp("^Read only \u00b7 (.+)$", ""), "Только для чтения · $1"],
@@ -1284,8 +1320,8 @@
         const node = walker.currentNode;
         if (node.parentElement?.closest(excluded)) continue;
         let source = originals.get(node) || node.nodeValue;
-        if (node.nodeValue !== source && node.nodeValue !== translate(source)) source = node.nodeValue;
-        const translated = translate(source);
+        if (node.nodeValue !== source && node.nodeValue !== lookup(source)) source = node.nodeValue;
+        const translated = lookup(source);
         if (!translated) continue;
         originals.set(node, source);
         const value = language === "en" ? source : translated;
@@ -1298,9 +1334,9 @@
           const now = node.getAttribute(key);
           let original = node.getAttribute(originalKey) || now;
           // set anew by the page since (a tooltip that says what is current): that is the original now
-          if (now !== null && now !== original && now !== translate(original)) original = now;
+          if (now !== null && now !== original && now !== lookup(original)) original = now;
           // a tooltip with a key in it ("Hide the sidebar (⌘B)") is found by pattern, as text is
-          const to = original === null ? null : translate(original);
+          const to = original === null ? null : lookup(original);
           if (!to) { if (node.hasAttribute(originalKey)) node.removeAttribute(originalKey); continue; }
           node.setAttribute(originalKey, original);
           node.setAttribute(key, language === "en" ? original : to);

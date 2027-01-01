@@ -14,11 +14,8 @@ import sys
 LEVELS = {'info': 0, 'low': 1, 'moderate': 2, 'high': 3, 'critical': 4}
 
 ACCEPTED = {
-    # The flaw is in glob 9+'s Ignore class (src/ignore.ts, `slashRoot`). glob 7 matches `ignore` patterns with
-    # minimatch against relative paths and has no such code, but the advisory range is "<= 14.0.5" and no 7.x fix
-    # exists. glob 7.2.3 reaches us only through electron-builder 26 (@electron/asar 3, rimraf 2), whose callback
-    # API rules out overriding it with glob 14.
-    'GHSA-c6wh-w8c3-cv3g': {'package': 'glob', 'versions': {'7.2.3'}, 'expires': '2027-02-28'},
+    # No exception is needed today: the Tauri CLI has no advisories. A reviewed exception names the exact
+    # installed versions and expires, so it is looked at again.
 }
 
 
